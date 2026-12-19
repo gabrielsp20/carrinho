@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Carrinho</title>
+<meta name="claude:search" content="Aplicativo de lista de mercado com histórico de preços. A pessoa monta a lista, registra o preço de cada item no mercado e acompanha se os preços subiram ou caíram em cada mercado. Visual verde-escuro e creme com carrinho animado na abertura.">
+<meta name="description" content="Lista de mercado com histórico de preços entre mercados.">
+<meta name="theme-color" content="#0B4D2E">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700&family=Manrope:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<div id="abertura" aria-label="Carrinho, abrindo">
+  <svg viewBox="0 0 240 200" width="250" height="208" aria-hidden="true">
+    <ellipse cx="124" cy="192" rx="92" ry="6" fill="#06331D"/>
+    <g class="cart-anim" stroke-linecap="round" stroke-linejoin="round">
+      <g class="i1"><path d="M104 70 C100 46 90 34 78 28 M104 70 C106 46 114 32 126 24 M104 70 C104 50 104 36 104 20" stroke="#7FB069" stroke-width="7" fill="none"/></g>
+      <g class="i2"><circle cx="74" cy="60" r="20" fill="#E69033"/></g>
+      <g class="i3"><circle cx="132" cy="58" r="18" fill="#AE1A22"/><path d="M132 40 l-5 -5 M132 40 l5 -5" stroke="#7FB069" stroke-width="4"/></g>
+      <g class="i4"><rect x="152" y="26" width="32" height="44" rx="4" fill="#FFFBD6"/><rect x="157" y="40" width="22" height="10" rx="2" fill="#D5511F"/></g>
+      <polygon points="34,72 204,72 188,142 54,142" fill="#0B4D2E" stroke="#FFFBD6" stroke-width="6"/>
+      <path d="M78 72 L83 142 M120 72 L121 142 M162 72 L157 142 M44 106 L196 106" stroke="#FFFBD6" stroke-width="4"/>
+      <path d="M28 72 L210 72" stroke="#D5511F" stroke-width="10"/>
+      <path d="M204 72 L216 40 L236 40" stroke="#FFFBD6" stroke-width="6" fill="none"/>
+      <path d="M54 142 L62 162 L192 162" stroke="#FFFBD6" stroke-width="6" fill="none"/>
+      <g class="roda"><circle cx="82" cy="178" r="12" fill="#FFFBD6"/><circle cx="82" cy="178" r="4" fill="#0B4D2E"/><path d="M82 168 v4" stroke="#0B4D2E" stroke-width="3"/></g>
+      <g class="roda"><circle cx="174" cy="178" r="12" fill="#FFFBD6"/><circle cx="174" cy="178" r="4" fill="#0B4D2E"/><path d="M174 168 v4" stroke="#0B4D2E" stroke-width="3"/></g>
+    </g>
+  </svg>
+  <div class="nome-anim"><h1>Carrinho</h1><p>lista e preços</p></div>
+</div>
+<main id="app" class="app"></main>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>
