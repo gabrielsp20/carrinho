@@ -11,4 +11,4 @@ export const FIREBASE_CONFIG = {
 };
 
 // Chave pública do reCAPTCHA v3 usada pelo App Check (protege a IA que reconhece produtos pela foto).
-export const RECAPTCHA_SITE_KEY = '';
+export const RECAPTCHA_SITE_KEY = '6LdV7ksuAAAAAKTh5UREjHqDsyl7LpYbcMrgeRRQ';
