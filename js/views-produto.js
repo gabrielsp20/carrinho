@@ -1,4 +1,5 @@
 // Telas: Catálogo, Produto (histórico e gráfico), Cadastro/edição de produto, registro manual de preço.
+import { pulsar } from './anim.js';
 import { S, put, del, delMany } from './db.js';
 import { esc, brl, num, fmtD, fmtDL, today, parseNum, norm, rotuloTam, UNIDADES, comprimirImagem, corOk, unidadeBase, daysBetween, MESES } from './util.js';
 import { prod, merc, cat, catsOrdenadas, mercadosOrdenados, precosDe, ultimosPorMercado, unitario, compraAberta, produtoPorCodigo, grupoDe, variacao } from './logic.js';
@@ -112,7 +113,7 @@ export function viewProduto(el, id) {
   </div>
   ${navBar('catalogo')}`;
 
-  el.querySelector('#lista').onclick = () => { put('lista', { produtoId: id, qtd: 1, ts: Date.now() }); toast(p.nome + ' na lista'); };
+  el.querySelector('#lista').onclick = e => { put('lista', { produtoId: id, qtd: 1, ts: Date.now() }); toast(p.nome + ' na lista'); pulsar(e.currentTarget); };
   el.querySelector('#reg').onclick = () => sheetRegistrarPreco(id);
   el.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => { if (await confirmar({ titulo: 'Apagar este registro de preço?', ok: 'Apagar', perigo: true })) del('precos', b.dataset.rm); });
   el.querySelectorAll('[data-u]').forEach(b => b.onclick = () => { modoUnit = b.dataset.u === '1'; viewProduto(el, id); });
@@ -133,6 +134,9 @@ function desenharGrafico(svg, el, p, regs) {
   let x0 = Math.min(...xs), x1 = Math.max(...xs); if (x1 === x0) { x0 -= 86400000 * 15; x1 += 86400000 * 15; }
   let y0 = Math.min(...ys), y1 = Math.max(...ys); const pad = (y1 - y0) * 0.15 || y1 * 0.1 || 1; y0 = Math.max(0, y0 - pad); y1 += pad;
   const X = v => pl + (v - x0) / (x1 - x0) * (W - pl - pr), Y = v => pt + (1 - (v - y0) / (y1 - y0)) * (H - pt - pb);
+  const primeira = !svg.dataset.ok; svg.dataset.ok = '1';
+  const anim = primeira ? ' class="traca" pathLength="1"' : '';
+  let np = 0; const pt2 = () => primeira ? ` class="pt" style="--i:${np++}"` : '';
   const porM = new Map();
   usar.forEach(r => { if (!porM.has(r.mercadoId)) porM.set(r.mercadoId, []); porM.get(r.mercadoId).push(r); });
   let s = `<g class="eixo">`;
@@ -142,8 +146,8 @@ function desenharGrafico(svg, el, p, regs) {
   for (const [mid, a] of porM) {
     const cor = corOk(merc(mid)?.cor);
     const nao = a.filter(r => !r.promo);
-    if (nao.length > 1) s += `<polyline fill="none" stroke="${cor}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="${nao.map(r => X(t(r)).toFixed(1) + ',' + Y(val(r)).toFixed(1)).join(' ')}"/>`;
-    a.forEach(r => { s += r.promo ? `<circle cx="${X(t(r))}" cy="${Y(val(r))}" r="5" fill="var(--card)" stroke="${cor}" stroke-width="2.5"/>` : `<circle cx="${X(t(r))}" cy="${Y(val(r))}" r="3.5" fill="${cor}"/>`; });
+    if (nao.length > 1) s += `<polyline${anim} fill="none" stroke="${cor}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="${nao.map(r => X(t(r)).toFixed(1) + ',' + Y(val(r)).toFixed(1)).join(' ')}"/>`;
+    a.forEach(r => { s += r.promo ? `<circle${pt2()} cx="${X(t(r))}" cy="${Y(val(r))}" r="5" fill="var(--card)" stroke="${cor}" stroke-width="2.5"/>` : `<circle${pt2()} cx="${X(t(r))}" cy="${Y(val(r))}" r="3.5" fill="${cor}"/>`; });
   }
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
   svg.innerHTML = s;

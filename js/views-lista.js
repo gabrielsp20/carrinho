@@ -1,4 +1,5 @@
 // Telas: Lista (o que falta em casa) e Adicionar (busca, sugestões, genéricos).
+import { pulsar } from './anim.js';
 import { S, put, del } from './db.js';
 import { esc, brl, num, fmtD, fmtDataLonga, today, norm, parseNum, rotuloTam } from './util.js';
 import { prod, cat, catsOrdenadas, compraAberta, melhorDoItem, categoriaDoItem, buscarProdutos, maisComprados, produtosDoGrupo, grupoDe, merc, ultimoEm, precosDe } from './logic.js';
@@ -124,6 +125,7 @@ export function viewAdicionar(el, ctx) {
       if (ex) { del('lista', ex.id); toast('Tirado da lista'); }
       else { put('lista', { produtoId: p.id, qtd: 1, ts: Date.now() }); toast(p.nome + ' na lista'); }
       desenhar();
+      pulsar(res.querySelector(`[data-p="${CSS.escape(p.id)}"]`));
     });
     res.querySelectorAll('[data-gen]').forEach(b => b.onclick = () => {
       const g = b.dataset.gen; const p0 = produtosDoGrupo(g)[0];

@@ -37,7 +37,7 @@ export function viewPrecos(el) {
   <div class="conteudo com-nav">
     ${linhas.length ? `<div class="seg abas">${abas.map(([k, t, n]) => `<button data-aba="${k}" class="${abaPrecos === k ? 'on' : ''}">${t} · ${n}</button>`).join('')}</div>
       ${mostrar.map(({ p, v, serie }) => `<a class="row" href="#/produto/${esc(p.id)}">${thumb(p)}<span class="row-txt"><b>${esc(p.nome)}</b><small>${esc(merc(v.last.mercadoId)?.nome || '')} · ${fmtD(v.last.data)}</small></span>
-        ${serie.length > 1 ? `<svg class="spark" viewBox="0 0 54 26" aria-hidden="true"><polyline points="${spark(serie)}" class="${v.pct > 0.05 ? 'subiu' : v.pct < -0.05 ? 'caiu' : 'igual'}"/></svg>` : ''}
+        ${serie.length > 1 ? `<svg class="spark" viewBox="0 0 54 26" aria-hidden="true"><polyline pathLength="1" points="${spark(serie)}" class="${v.pct > 0.05 ? 'subiu' : v.pct < -0.05 ? 'caiu' : 'igual'}"/></svg>` : ''}
         <span class="row-dir"><b>${brl(v.last.preco)}</b>${v.pct != null ? chipPct(v.pct) : '<span class="pct novo">novo</span>'}</span></a>`).join('')}`
       : vazio('Sem histórico ainda', 'Depois de registrar o mesmo produto duas vezes no mesmo mercado, a variação aparece aqui.')}
   </div>

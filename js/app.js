@@ -7,6 +7,7 @@ import { viewLista, viewAdicionar } from './views-lista.js';
 import { viewCatalogo, viewProduto, viewProdutoForm } from './views-produto.js';
 import { viewNovaCompra, viewCompra, viewFinalizar, viewCompraDetalhe } from './views-compra.js';
 import { viewPrecos, viewCompras, viewMais } from './views-outros.js';
+import { direcao, animarTela, animarMudanca } from './anim.js';
 
 const app = $('#app');
 const AO_VIVO = new Set(['lista', 'catalogo', 'precos', 'compras', 'mais', 'compra', 'produto', 'nova-compra']);
@@ -39,6 +40,8 @@ function desenhar(manterRolagem = false) {
     default: location.hash = '#/lista'; return;
   }
   window.scrollTo(0, sc || 0);
+  if (manterRolagem && location.hash === rotaAtual) animarMudanca(app);
+  else animarTela(app, direcao(location.hash, r.nome));
   rotaAtual = location.hash;
 }
 
