@@ -1,5 +1,5 @@
 // Service worker: deixa o app abrir sem internet e recebe fotos do "Compartilhar" do Android.
-const VERSAO = 'carrinho-v6';
+const VERSAO = 'carrinho-v7';
 const BASE = ['./', './index.html', './css/app.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
   './js/app.js', './js/db.js', './js/logic.js', './js/ui.js', './js/util.js', './js/scan.js', './js/firebase-config.js',
   './js/views-lista.js', './js/ia.js', './js/anim.js', './js/ilustracoes.js', './js/views-produto.js', './js/views-compra.js', './js/views-outros.js'];

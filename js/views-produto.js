@@ -6,7 +6,7 @@ import { prod, merc, cat, catsOrdenadas, mercadosOrdenados, precosDe, ultimosPor
 import { ICON, thumb, navBar, abrirSheet, fecharSheet, toast, confirmar, topoSimples, ponto, chipPct, vazio, teclado } from './ui.js';
 import { lerCodigo, buscarProdutoOnline, baixarImagem, buscarImagemPorNome } from './scan.js';
 import { ilustracaoDe } from './ilustracoes.js';
-import { identificarProduto } from './ia.js';
+import { identificarProduto, aquecer } from './ia.js';
 
 const go = h => { location.hash = h; };
 
@@ -255,14 +255,18 @@ export function viewProdutoForm(el, id, qs) {
   };
   const marcarCat = id => el.querySelectorAll('#cats .chip').forEach(x => x.classList.toggle('on', x.dataset.c === id));
   const marcarUn = un => el.querySelectorAll('[data-un]').forEach(x => x.classList.toggle('on', x.dataset.un === un));
+  aquecer();
   el.querySelectorAll('[data-ia]').forEach(i => i.onchange = async () => {
     const file = i.files[0]; if (!file) return; i.value = '';
     let grande;
-    try { grande = await comprimirImagem(file, 900, 0.8); p.foto = p._minha = await comprimirImagem(file); }
+    try { grande = await comprimirImagem(file, 640, 0.75); p.foto = p._minha = await comprimirImagem(file); }
     catch { toast('Não consegui abrir essa foto'); return; }
     fa.innerHTML = `<img src="${esc(p.foto)}" alt=""><span class="status-ia">Identificando o produto…</span>`;
+    const t0 = Date.now(), seg = () => Math.round((Date.now() - t0) / 1000);
+    const relogio = setInterval(() => { const st = fa.querySelector('.status-ia'); if (st && st.dataset.fase !== 'foto') st.textContent = `Identificando o produto… ${seg()}s`; }, 1000);
     try {
       const r = await identificarProduto(grande, cats.map(c => c.nome));
+      clearInterval(relogio);
       if (r.confianca === 'baixa') toast('Não tive certeza do que é. Confira os campos.');
       if (r.nome) f.nome.value = r.nome.replace(/^./, c => c.toUpperCase());
       if (r.marca) f.marca.value = r.marca;
@@ -274,15 +278,17 @@ export function viewProdutoForm(el, id, qs) {
       if (cod.length >= 8 && !f.codigo.value) f.codigo.value = cod;
       const ex = cod && produtoPorCodigo(cod);
       if (ex && ex.id !== p.id) toast('Atenção: esse código já é do produto ' + ex.nome);
-      const st = fa.querySelector('.status-ia'); if (st) st.textContent = 'Procurando uma foto melhor…';
-      let url = null;
-      if (f.codigo.value) { const info = await buscarProdutoOnline(f.codigo.value); url = info && info.imagem; }
-      if (!url) url = await buscarImagemPorNome(f.nome.value, f.marca.value);
-      const blob = url && await baixarImagem(url);
+      const st = fa.querySelector('.status-ia'); if (st) { st.dataset.fase = 'foto'; st.textContent = 'Pronto. Procurando uma foto melhor…'; }
+      // Código e nome em paralelo, e no máximo 7 s: os campos já estão preenchidos e você pode seguir
+      const limite = (pr, ms) => Promise.race([pr.catch(() => null), new Promise(r => setTimeout(() => r(null), ms))]);
+      const porCod = f.codigo.value ? buscarProdutoOnline(f.codigo.value).then(i => i && i.imagem) : Promise.resolve(null);
+      const porNome = buscarImagemPorNome(f.nome.value, f.marca.value);
+      const url = await limite(porCod.then(u => u || porNome), 7000);
+      const blob = url && await limite(baixarImagem(url), 5000);
       if (blob) { p.foto = await comprimirImagem(blob); toast('Produto identificado, com foto da internet'); }
       else toast('Produto identificado. Fiquei com a sua foto.');
       mostrarFoto();
-    } catch (e) { mostrarFoto(); toast(e.message || 'Não consegui identificar'); }
+    } catch (e) { clearInterval(relogio); mostrarFoto(); toast(e.message || 'Não consegui identificar'); }
   });
   el.querySelectorAll('[data-foto]').forEach(i => i.onchange = async () => {
     const file = i.files[0]; if (!file) return;

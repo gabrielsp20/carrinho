@@ -13,6 +13,10 @@ async function preparar() {
   return aiMod;
 }
 
+// Carrega o SDK antes da foto ser tirada (chamado ao abrir o cadastro)
+export function aquecer() { if (appFirebase()) preparar().catch(() => {}); }
+let semPensar = true;
+
 // Recebe a foto (dataURL JPEG) e as categorias do app; devolve os dados do produto
 export async function identificarProduto(dataUrl, categorias) {
   const ai = await preparar();
@@ -44,11 +48,15 @@ export async function identificarProduto(dataUrl, categorias) {
   let erro = null;
   for (const m of MODELOS) {
     try {
-      const model = ai.getGenerativeModel(aiInst, { model: m, generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.2 } });
+      const gc = { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.2, maxOutputTokens: 400 };
+      // Sem "raciocínio" longo: é só ler a embalagem, e isso corta bastante o tempo
+      if (semPensar) gc.thinkingConfig = { thinkingBudget: 0 };
+      const model = ai.getGenerativeModel(aiInst, { model: m, generationConfig: gc });
       const r = await model.generateContent([prompt, { inlineData: { data: b64, mimeType: 'image/jpeg' } }]);
       return JSON.parse(r.response.text());
     } catch (e) {
       erro = e;
+      if (semPensar && /think|budget|400|invalid/i.test(String(e && e.message))) { semPensar = false; return identificarProduto(dataUrl, categorias); }
       if (!/not found|404|unsupported|model/i.test(String(e && e.message))) break;
     }
   }
