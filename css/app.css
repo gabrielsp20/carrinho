@@ -467,3 +467,5 @@ p.mini { display: block; }
 .opcao.on .radio { animation: marcou .35s var(--mola); }
 .chip.on { animation: estalo-leve .25s var(--suave); }
 @keyframes estalo-leve { from { transform: scale(.94); } to { transform: none; } }
+.trocas-l { display: flex; flex-direction: column; gap: 6px; font-size: 14px; padding-top: 6px; }
+.trocas-l + .trocas-l { border-top: 1px solid var(--linha); padding-top: 10px; }

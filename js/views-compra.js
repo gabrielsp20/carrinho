@@ -1,7 +1,7 @@
 // Telas da compra: Nova compra, Modo mercado, registro do preço do item, Fechar compra e Detalhe/edição.
 import { S, put, del, delMany } from './db.js';
 import { esc, brl, num, fmtD, fmtDL, today, addDays, parseNum, rotuloTam, uid, PALETA_MERCADOS, unidadeBase, precoUnit, daysBetween } from './util.js';
-import { prod, merc, mercadosOrdenados, compraAberta, estimativaMercado, ultimoEm, unitario, produtosDoGrupo, melhorRecente, custoNoMercado, abaixoDoAlvo, precosDe, DIAS_RECENTE } from './logic.js';
+import { prod, merc, mercadosOrdenados, compraAberta, estimativaMercado, ultimoEm, unitario, produtosDoGrupo, melhorRecente, custoNoMercado, abaixoDoAlvo, precosDe, DIAS_RECENTE, deSempre, MOTIVOS_TROCA } from './logic.js';
 import { ICON, thumb, thumbItem, abrirSheet, fecharSheet, toast, confirmar, topoSimples, ponto, chipPct, teclado, vazio } from './ui.js';
 import { lerCodigo } from './scan.js';
 import { tratarCodigo } from './views-produto.js';
@@ -229,11 +229,15 @@ function sheetPreco(c, it) {
         it.qtd = qtd; it.promo = promo; it.pego = true;
         it.preco = comPreco ? preco : null;
         if (p && tam && tam != p.tam) { it.tam = tam; put('produtos', { ...p, tam }); toast('Embalagem de ' + p.nome + ' atualizada'); }
+        const sempre = !it.troca && deSempre(p);
         put('compras', c); fecharSheet();
-        if (comPreco && p && ant && !promo) {
-          const v = (precoUnit(preco, tam, p.un) - unitario(ant, p)) / unitario(ant, p) * 100;
-          if (Math.abs(v) >= 1) toast(`${p.nome} ${v > 0 ? 'subiu' : 'caiu'} ${Math.abs(v).toFixed(0)}% desde ${fmtD(ant.data)}`, v > 0 ? 'subiu' : 'caiu');
-        }
+        const avisar = () => {
+          if (comPreco && p && ant && !promo) {
+            const v = (precoUnit(preco, tam, p.un) - unitario(ant, p)) / unitario(ant, p) * 100;
+            if (Math.abs(v) >= 1) toast(`${p.nome} ${v > 0 ? 'subiu' : 'caiu'} ${Math.abs(v).toFixed(0)}% desde ${fmtD(ant.data)}`, v > 0 ? 'subiu' : 'caiu');
+          }
+        };
+        if (sempre) setTimeout(() => perguntarTroca(c, it, p, sempre, avisar), 300); else avisar();
       };
       sh.querySelector('#ok').onclick = () => { if (!preco) { toast('Digite o preço, ou use “Pegar sem preço”'); return; } salvar(true); };
       sh.querySelector('#sem').onclick = () => salvar(false);
@@ -332,7 +336,7 @@ export function viewCompraDetalhe(el, id) {
     <div class="dois"><label class="fld">Mercado<select id="mk">${ms.map(x => `<option value="${esc(x.id)}" ${x.id === c.mercadoId ? 'selected' : ''}>${esc(x.nome)}</option>`).join('')}</select></label>
     <label class="fld">Data<input type="date" id="dt" value="${c.data}" max="${today()}"></label></div>
     <section><h2 class="sec-t">Itens · toque para corrigir</h2>
-    ${c.itens.map(it => { const p = it.produtoId && prod(it.produtoId); return `<button class="row" data-it="${esc(it.id)}">${thumbItem(it, p)}<span class="row-txt"><b>${esc(nomeIt(it) || 'Item')}</b><small>${p && p.granel ? num(it.qtd, 3) + ' kg' : num(it.qtd, 0) + ' un'} × ${it.preco != null ? brl(it.preco) : 'sem preço'}${it.promo ? ' · promoção' : ''}</small></span><span class="row-dir"><b>${it.preco != null ? brl(valorIt(it)) : '—'}</b></span></button>`; }).join('')}
+    ${c.itens.map(it => { const p = it.produtoId && prod(it.produtoId); return `<button class="row" data-it="${esc(it.id)}">${thumbItem(it, p)}<span class="row-txt"><b>${esc(nomeIt(it) || 'Item')}</b><small>${p && p.granel ? num(it.qtd, 3) + ' kg' : num(it.qtd, 0) + ' un'} × ${it.preco != null ? brl(it.preco) : 'sem preço'}${it.promo ? ' · promoção' : ''}${it.troca ? ' · troca: ' + (MOTIVOS_TROCA[it.troca.motivo] || '').toLowerCase() : ''}</small></span><span class="row-dir"><b>${it.preco != null ? brl(valorIt(it)) : '—'}</b></span></button>`; }).join('')}
     </section>
     <button class="btn perigo-txt" id="apagar">${ICON.lixo} Apagar compra</button>
   </div>`;
@@ -366,5 +370,23 @@ export function viewCompraDetalhe(el, id) {
         sh.querySelector('#rm').onclick = () => { c.itens = c.itens.filter(i => i !== it); sincronizar(); fecharSheet(); };
       }
     });
+  });
+}
+
+// ---------- Pergunta rápida quando a marca não é a de sempre
+function perguntarTroca(c, it, p, sempre, depois) {
+  let respondeu = false;
+  abrirSheet(`
+    <div class="sh-cab">${thumb(sempre)}<div><h2>Trocou de marca?</h2><small>Você costuma levar <b>${esc(sempre.nome)}</b>${sempre.marca ? ' (' + esc(sempre.marca) + ')' : ''}</small></div></div>
+    <div class="tres">${Object.entries(MOTIVOS_TROCA).map(([k, t]) => `<button class="tile" data-mot="${k}"><b>${t}</b><small>${k === 'preco' ? 'estava caro' : k === 'faltou' ? 'não achei' : 'quis essa'}</small></button>`).join('')}</div>
+    <button class="btn ghost" data-fechar>Pular</button>`, {
+    onMount(sh) {
+      sh.querySelectorAll('[data-mot]').forEach(b => b.onclick = () => {
+        respondeu = true;
+        it.troca = { de: sempre.id, motivo: b.dataset.mot };
+        put('compras', c); fecharSheet(); setTimeout(depois, 250);
+      });
+    },
+    onClose() { if (!respondeu) setTimeout(depois, 250); }
   });
 }

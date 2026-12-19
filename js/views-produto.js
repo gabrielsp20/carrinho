@@ -2,7 +2,7 @@
 import { pulsar } from './anim.js';
 import { S, put, del, delMany } from './db.js';
 import { esc, brl, num, fmtD, fmtDL, today, parseNum, norm, rotuloTam, UNIDADES, comprimirImagem, corOk, unidadeBase, daysBetween, MESES } from './util.js';
-import { prod, merc, cat, catsOrdenadas, mercadosOrdenados, precosDe, ultimosPorMercado, unitario, compraAberta, produtoPorCodigo, grupoDe, variacao } from './logic.js';
+import { prod, merc, cat, catsOrdenadas, mercadosOrdenados, precosDe, ultimosPorMercado, unitario, compraAberta, produtoPorCodigo, grupoDe, variacao , trocasDe, trocasPara, MOTIVOS_TROCA } from './logic.js';
 import { ICON, thumb, navBar, abrirSheet, fecharSheet, toast, confirmar, topoSimples, ponto, chipPct, vazio, teclado } from './ui.js';
 import { lerCodigo, buscarProdutoOnline, baixarImagem, buscarImagemPorNome } from './scan.js';
 import { ilustracaoDe } from './ilustracoes.js';
@@ -99,6 +99,7 @@ export function viewProduto(el, id) {
           <small>${fmtDL(x.rec.data)}${p.granel || p.un === 'un' && (p.tam || 1) == 1 ? '' : ' · ' + brl(x.unit) + '/' + ub}${x.rec.promo ? ' · promoção' : ''}</small></span>
           <span class="row-dir"><b>${brl(x.rec.preco)}${p.granel ? '/kg' : ''}</b>${chipPct(x.variacao)}</span></div>`).join('')}
       </section>` : `<p class="mudo">Nenhum preço registrado ainda.</p>`}
+      ${blocoTrocas(p)}
       ${regs.length > 1 ? `<section class="cartao">
         <div class="cab-graf"><h2>Histórico</h2>
           ${!p.granel && !(p.un === 'un' && (p.tam || 1) == 1) ? `<div class="seg mini-seg"><button data-u="0" class="${!modoUnit ? 'on' : ''}">Pacote</button><button data-u="1" class="${modoUnit ? 'on' : ''}">Por ${ub}</button></div>` : ''}
@@ -353,4 +354,17 @@ export function viewProdutoForm(el, id, qs) {
     }
     toast('Produto salvo'); go('#/produto/' + salvo.id);
   };
+}
+
+// Quantas vezes você deixou esta marca (ou escolheu ela no lugar de outra) e por quê
+function blocoTrocas(p) {
+  const saiu = trocasDe(p.id), entrou = trocasPara(p.id);
+  if (!saiu.length && !entrou.length) return '';
+  const contar = l => Object.keys(MOTIVOS_TROCA).map(k => [k, l.filter(x => x.motivo === k).length]).filter(([, n]) => n);
+  const vez = n => n + (n === 1 ? ' vez' : ' vezes');
+  const linhas = (l, titulo) => !l.length ? '' : `<div class="trocas-l"><b>${titulo}</b><span class="chips wrap">${contar(l).map(([k, n]) => `<span class="chip claro">${MOTIVOS_TROCA[k]} · ${n}</span>`).join('')}</span>
+    <small class="mudo">${l.slice(0, 3).map(x => { return esc(fmtDL(x.compra.data)) + ' · ' + esc((l === saiu ? prod(x.item.produtoId)?.nome : prod(x.item.troca.de)?.nome) || '?'); }).join('<br>')}</small></div>`;
+  return `<section class="cartao col-p"><h2 class="sec-t forte" style="margin:0">Trocas de marca</h2>
+    ${linhas(saiu, 'Você levou outra no lugar desta: ' + vez(saiu.length))}
+    ${linhas(entrou, 'Você levou esta no lugar da de sempre: ' + vez(entrou.length))}</section>`;
 }

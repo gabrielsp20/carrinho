@@ -160,3 +160,28 @@ export function abaixoDoAlvo(pid, preco) {
   const p = prod(pid);
   return p && p.alvo && preco != null && preco <= p.alvo;
 }
+
+// ---------- Troca de marca
+export const MOTIVOS_TROCA = { preco: 'Preço', faltou: 'Não tinha', preferencia: 'Preferência' };
+// A marca "de sempre" do grupo: a mais comprada no último ano (empate: a comprada por último)
+export function deSempre(p) {
+  if (!p) return null;
+  const todos = produtosDoGrupo(grupoDe(p));
+  if (todos.length < 2) return null;
+  const desde = new Date(Date.now() - 365 * 864e5).toISOString().slice(0, 10);
+  const vezes = x => precosDe(x.id).filter(r => r.data >= desde).length;
+  const ultima = x => precosDe(x.id).at(-1)?.data || '';
+  const best = todos.slice().sort((a, b) => vezes(b) - vezes(a) || ultima(b).localeCompare(ultima(a)))[0];
+  return best && best.id !== p.id && vezes(best) > 0 ? best : null;
+}
+// Vezes em que a marca foi trocada por outra (e por qual motivo)
+export function trocasDe(pid) {
+  const out = [];
+  for (const c of S.compras) for (const it of c.itens || []) if (it.troca && it.troca.de === pid) out.push({ compra: c, item: it, motivo: it.troca.motivo });
+  return out.sort((a, b) => b.compra.data.localeCompare(a.compra.data));
+}
+export function trocasPara(pid) {
+  const out = [];
+  for (const c of S.compras) for (const it of c.itens || []) if (it.troca && it.produtoId === pid) out.push({ compra: c, item: it, motivo: it.troca.motivo });
+  return out;
+}
