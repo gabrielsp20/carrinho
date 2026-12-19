@@ -60,7 +60,7 @@ export async function iniciarNuvem() {
   if (RECAPTCHA_SITE_KEY) {
     try {
       const ac = await import(FB + 'firebase-app-check.js');
-      ac.initializeAppCheck(Nuvem.app, { provider: new ac.ReCaptchaV3Provider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+      ac.initializeAppCheck(Nuvem.app, { provider: new ac.ReCaptchaEnterpriseProvider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
     } catch (e) { console.warn('App Check', e); }
   }
   Nuvem.auth = authM.getAuth(Nuvem.app);
