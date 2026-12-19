@@ -106,3 +106,23 @@ export async function buscarProdutoOnline(codigo) {
 export async function baixarImagem(url) {
   try { const r = await fetch(url); if (!r.ok) return null; return await r.blob(); } catch { return null; }
 }
+
+// Procura uma foto de embalagem pelo nome/marca nas bases abertas (prefere produtos do Brasil)
+export async function buscarImagemPorNome(nome, marca) {
+  const q = [nome, marca].filter(Boolean).join(' ').trim();
+  if (!q) return null;
+  const ctrl = new AbortController(); const t = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    const r = await fetch(`https://world.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=12&fields=product_name,brands,image_front_url,countries_tags`, { signal: ctrl.signal });
+    if (!r.ok) return null;
+    const j = await r.json();
+    const ps = (j.products || []).filter(p => p.image_front_url);
+    const norm = x => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    const m = norm(marca);
+    const pontua = p => (String(p.countries_tags || '').includes('brazil') ? 2 : 0) + (m && norm(p.brands).includes(m) ? 3 : 0);
+    ps.sort((a, b) => pontua(b) - pontua(a));
+    if (!ps.length || (m && pontua(ps[0]) < 3)) return null;
+    return ps[0].image_front_url;
+  } catch { return null; }
+  finally { clearTimeout(t); }
+}

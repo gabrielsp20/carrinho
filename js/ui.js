@@ -1,6 +1,7 @@
 // Peças de interface reutilizáveis: ícones, miniaturas, folhas (sheets), avisos e teclado de preço.
 import { esc, iniciais, corOk, brl } from './util.js';
 import { cat } from './logic.js';
+import { ilustracaoDe } from './ilustracoes.js';
 
 const sv = (d, extra = '') => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
 export const ICON = {
@@ -32,14 +33,15 @@ export const ICON = {
 const TINTA = c => `color-mix(in srgb, ${corOk(c)} 20%, var(--card))`;
 
 export function thumb(p, cls = 'th') {
-  const c = (p && cat(p.categoriaId)?.cor) || '#D3C287';
-  if (p && p.foto) return `<span class="${cls}" style="background:${TINTA(c)}"><img src="${esc(p.foto)}" alt="" loading="lazy"></span>`;
-  return `<span class="${cls} ph" style="background:${TINTA(c)};color:color-mix(in srgb, ${corOk(c)} 75%, var(--ink))">${esc(iniciais(p ? p.nome : '?'))}</span>`;
+  const c = (p && cat(p.categoriaId)) || null;
+  const cor = c?.cor || '#D3C287';
+  if (p && p.foto) return `<span class="${cls}" style="background:${TINTA(cor)}"><img src="${esc(p.foto)}" alt="" loading="lazy"></span>`;
+  return `<span class="${cls} ilu" style="background:${TINTA(cor)}"><img src="${ilustracaoDe(p ? (p.grupo || p.nome) + ' ' + p.nome : '', c?.nome)}" alt=""></span>`;
 }
 export function thumbItem(item, p) {
   if (p) return thumb(p);
-  const c = cat(item.categoriaId)?.cor || '#D3C287';
-  return `<span class="th ph" style="background:${TINTA(c)};color:color-mix(in srgb, ${corOk(c)} 75%, var(--ink))">${esc(iniciais(item.nome))}</span>`;
+  const c = cat(item.categoriaId);
+  return `<span class="th ilu" style="background:${TINTA(c?.cor || '#D3C287')}"><img src="${ilustracaoDe(item.nome, c?.nome)}" alt=""></span>`;
 }
 export const ponto = (cor, cls = 'dot') => `<span class="${cls}" style="background:${corOk(cor)}"></span>`;
 

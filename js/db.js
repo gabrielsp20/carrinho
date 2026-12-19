@@ -1,7 +1,7 @@
 // Camada de dados: estado em memória + armazenamento local (IndexedDB) ou na nuvem (Firestore).
 // Todas as telas leem de S e gravam com put/del; a sincronização fica aqui dentro.
 import { CATEGORIAS_PADRAO, uid } from './util.js';
-import { FIREBASE_CONFIG } from './firebase-config.js';
+import { FIREBASE_CONFIG, RECAPTCHA_SITE_KEY } from './firebase-config.js';
 
 export const COLS = ['mercados', 'categorias', 'produtos', 'precos', 'lista', 'compras'];
 export const S = Object.fromEntries(COLS.map(c => [c, []]));
@@ -57,6 +57,12 @@ export async function iniciarNuvem() {
   ]);
   Nuvem.au = authM; Nuvem.fs = fsM;
   Nuvem.app = appM.initializeApp(FIREBASE_CONFIG);
+  if (RECAPTCHA_SITE_KEY) {
+    try {
+      const ac = await import(FB + 'firebase-app-check.js');
+      ac.initializeAppCheck(Nuvem.app, { provider: new ac.ReCaptchaV3Provider(RECAPTCHA_SITE_KEY), isTokenAutoRefreshEnabled: true });
+    } catch (e) { console.warn('App Check', e); }
+  }
   Nuvem.auth = authM.getAuth(Nuvem.app);
   try { await authM.setPersistence(Nuvem.auth, authM.browserLocalPersistence); } catch { }
   Nuvem.db = fsM.initializeFirestore(Nuvem.app, {
@@ -65,6 +71,8 @@ export async function iniciarNuvem() {
   });
   try { await authM.getRedirectResult(Nuvem.auth); } catch (e) { console.warn(e); }
 }
+
+export const appFirebase = () => Nuvem.app;
 
 export function observarLogin(fn) { return Nuvem.au.onAuthStateChanged(Nuvem.auth, fn); }
 

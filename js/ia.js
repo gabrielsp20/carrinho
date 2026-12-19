@@ -1,0 +1,60 @@
+// Reconhecimento de produto pela foto, com Gemini via Firebase AI Logic.
+import { appFirebase } from './db.js';
+
+const FB = 'https://www.gstatic.com/firebasejs/12.6.0/';
+const MODELOS = ['gemini-3.8-flash', 'gemini-3.5-flash-lite'];
+
+let aiMod = null, aiInst = null;
+async function preparar() {
+  const app = appFirebase();
+  if (!app) throw new Error('Entre com sua conta Google para usar o reconhecimento por foto.');
+  if (!aiMod) aiMod = await import(FB + 'firebase-ai.js');
+  if (!aiInst) aiInst = aiMod.getAI(app, { backend: new aiMod.GoogleAIBackend() });
+  return aiMod;
+}
+
+// Recebe a foto (dataURL JPEG) e as categorias do app; devolve os dados do produto
+export async function identificarProduto(dataUrl, categorias) {
+  const ai = await preparar();
+  const S = ai.Schema;
+  const schema = S.object({
+    properties: {
+      nome: S.string(),
+      marca: S.string(),
+      nomeGenerico: S.string(),
+      tamanho: S.number(),
+      unidade: S.enumString({ enum: ['un', 'g', 'kg', 'ml', 'L'] }),
+      granel: S.boolean(),
+      categoria: S.enumString({ enum: categorias.length ? categorias : ['Outros'] }),
+      codigoBarras: S.string(),
+      confianca: S.enumString({ enum: ['alta', 'media', 'baixa'] })
+    },
+    optionalProperties: ['marca', 'tamanho', 'codigoBarras']
+  });
+  const prompt = `Foto de um produto de supermercado no Brasil. Responda em português do Brasil.
+- nome: nome curto do produto sem a marca, com o tipo/sabor quando importar (ex.: "Café torrado e moído", "Sabão em pó", "Leite integral").
+- marca: a marca impressa na embalagem.
+- nomeGenerico: uma ou duas palavras para uma lista de compras (ex.: "Café", "Sabão em pó", "Leite").
+- tamanho e unidade: o conteúdo da embalagem como está impresso (ex.: 500 e "g"; 1 e "L"; 12 e "un" para fardo de 12). Sem informação, use 1 e "un".
+- granel: true só se for vendido por peso sem embalagem (frutas soltas, carne no balcão).
+- categoria: escolha uma das opções.
+- codigoBarras: só os dígitos do código de barras, se estiverem legíveis na foto.
+- confianca: baixa se não der para saber o que é.`;
+  const b64 = dataUrl.split(',')[1];
+  let erro = null;
+  for (const m of MODELOS) {
+    try {
+      const model = ai.getGenerativeModel(aiInst, { model: m, generationConfig: { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.2 } });
+      const r = await model.generateContent([prompt, { inlineData: { data: b64, mimeType: 'image/jpeg' } }]);
+      return JSON.parse(r.response.text());
+    } catch (e) {
+      erro = e;
+      if (!/not found|404|unsupported|model/i.test(String(e && e.message))) break;
+    }
+  }
+  const msg = String(erro && erro.message || erro);
+  if (/app.?check|attestation|recaptcha/i.test(msg)) throw new Error('O reconhecimento ainda não foi liberado no Firebase (App Check).');
+  if (/quota|429|exhausted/i.test(msg)) throw new Error('Limite gratuito de uso da IA atingido por hoje. Tente mais tarde.');
+  if (/network|fetch|offline/i.test(msg)) throw new Error('Sem internet agora. Cadastre na mão e tente depois.');
+  throw new Error('Não consegui identificar: ' + msg.slice(0, 120));
+}

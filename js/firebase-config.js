@@ -9,3 +9,6 @@ export const FIREBASE_CONFIG = {
   messagingSenderId: '260286607641',
   appId: '1:260286607641:web:d80659b4279be582409588'
 };
+
+// Chave pública do reCAPTCHA v3 usada pelo App Check (protege a IA que reconhece produtos pela foto).
+export const RECAPTCHA_SITE_KEY = '';

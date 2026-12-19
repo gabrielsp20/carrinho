@@ -3,7 +3,9 @@ import { S, put, del, delMany } from './db.js';
 import { esc, brl, num, fmtD, fmtDL, today, parseNum, norm, rotuloTam, UNIDADES, comprimirImagem, corOk, unidadeBase, daysBetween, MESES } from './util.js';
 import { prod, merc, cat, catsOrdenadas, mercadosOrdenados, precosDe, ultimosPorMercado, unitario, compraAberta, produtoPorCodigo, grupoDe, variacao } from './logic.js';
 import { ICON, thumb, navBar, abrirSheet, fecharSheet, toast, confirmar, topoSimples, ponto, chipPct, vazio, teclado } from './ui.js';
-import { lerCodigo, buscarProdutoOnline, baixarImagem } from './scan.js';
+import { lerCodigo, buscarProdutoOnline, baixarImagem, buscarImagemPorNome } from './scan.js';
+import { ilustracaoDe } from './ilustracoes.js';
+import { identificarProduto } from './ia.js';
 
 const go = h => { location.hash = h; };
 
@@ -77,7 +79,7 @@ export function viewProduto(el, id) {
     <div class="hero" style="background:color-mix(in srgb, ${corOk(c?.cor || '#D3C287')} 22%, var(--card))">
       <a class="ib flut esq" href="#/catalogo" data-voltar aria-label="Voltar">${ICON.voltar}</a>
       <a class="ib flut dir" href="#/produto-form/${esc(id)}" aria-label="Editar produto">${ICON.editar}</a>
-      ${p.foto ? `<img src="${esc(p.foto)}" alt="${esc(p.nome)}">` : `<span class="hero-ini">${esc(p.nome.slice(0, 2).toUpperCase())}</span>`}
+      ${p.foto ? `<img src="${esc(p.foto)}" alt="${esc(p.nome)}">` : `<img class="ilu-hero" src="${ilustracaoDe((p.grupo || p.nome) + ' ' + p.nome, c?.nome)}" alt="">`}
     </div>
     <div class="pad col">
       <div class="col-p">
@@ -211,6 +213,8 @@ export function viewProdutoForm(el, id, qs) {
   el.innerHTML = `
   ${topoSimples(novo ? 'Novo produto' : 'Editar produto', voltar)}
   <form class="conteudo form" id="f" autocomplete="off">
+    <div class="dois"><label class="btn ia" style="grid-column: 1 / -1">${ICON.camera} Tirar foto e preencher sozinho<input type="file" accept="image/*" capture="environment" hidden data-ia></label></div>
+    <label class="link-btn" style="align-self:center;margin-top:-10px">ou identificar uma foto da galeria<input type="file" accept="image/*" hidden data-ia></label>
     <div class="foto-area" id="fa">${p.foto ? `<img src="${esc(p.foto)}" alt="Foto do produto">` : '<span>Foto do produto</span>'}</div>
     <div class="dois">
       <label class="btn verde">${ICON.camera} Tirar foto<input type="file" accept="image/*" capture="environment" hidden data-foto></label>
@@ -239,7 +243,42 @@ export function viewProdutoForm(el, id, qs) {
   <div class="rodape"><button class="btn pri big" id="salvar">${ctx === 'compra' ? 'Salvar e pôr no carrinho' : 'Salvar produto'}</button></div>`;
 
   const f = el.querySelector('#f'), fa = el.querySelector('#fa');
-  const mostrarFoto = () => { fa.innerHTML = p.foto ? `<img src="${esc(p.foto)}" alt="Foto do produto">` : '<span>Foto do produto</span>'; };
+  const mostrarFoto = () => {
+    fa.innerHTML = (p.foto ? `<img src="${esc(p.foto)}" alt="Foto do produto">` : '<span>Foto do produto</span>')
+      + (p._minha && p.foto && p.foto !== p._minha ? `<button type="button" class="status-ia" id="minha">Foto da internet · usar a minha</button>` : '');
+    fa.querySelector('#minha')?.addEventListener('click', () => { p.foto = p._minha; mostrarFoto(); });
+  };
+  const marcarCat = id => el.querySelectorAll('#cats .chip').forEach(x => x.classList.toggle('on', x.dataset.c === id));
+  const marcarUn = un => el.querySelectorAll('[data-un]').forEach(x => x.classList.toggle('on', x.dataset.un === un));
+  el.querySelectorAll('[data-ia]').forEach(i => i.onchange = async () => {
+    const file = i.files[0]; if (!file) return; i.value = '';
+    let grande;
+    try { grande = await comprimirImagem(file, 900, 0.8); p.foto = p._minha = await comprimirImagem(file); }
+    catch { toast('Não consegui abrir essa foto'); return; }
+    fa.innerHTML = `<img src="${esc(p.foto)}" alt=""><span class="status-ia">Identificando o produto…</span>`;
+    try {
+      const r = await identificarProduto(grande, cats.map(c => c.nome));
+      if (r.confianca === 'baixa') toast('Não tive certeza do que é. Confira os campos.');
+      if (r.nome) f.nome.value = r.nome.replace(/^./, c => c.toUpperCase());
+      if (r.marca) f.marca.value = r.marca;
+      if (r.nomeGenerico && !f.grupo.value) f.grupo.value = r.nomeGenerico;
+      const c = cats.find(x => x.nome === r.categoria); if (c) { p.categoriaId = c.id; marcarCat(c.id); }
+      if (r.granel) { f.granel.checked = true; el.querySelector('#emb').hidden = true; }
+      else if (r.tamanho) { f.granel.checked = false; el.querySelector('#emb').hidden = false; f.tam.value = num(r.tamanho, 3); if (UNIDADES.includes(r.unidade)) { p.un = r.unidade; marcarUn(r.unidade); } }
+      const cod = String(r.codigoBarras || '').replace(/\D/g, '');
+      if (cod.length >= 8 && !f.codigo.value) f.codigo.value = cod;
+      const ex = cod && produtoPorCodigo(cod);
+      if (ex && ex.id !== p.id) toast('Atenção: esse código já é do produto ' + ex.nome);
+      const st = fa.querySelector('.status-ia'); if (st) st.textContent = 'Procurando uma foto melhor…';
+      let url = null;
+      if (f.codigo.value) { const info = await buscarProdutoOnline(f.codigo.value); url = info && info.imagem; }
+      if (!url) url = await buscarImagemPorNome(f.nome.value, f.marca.value);
+      const blob = url && await baixarImagem(url);
+      if (blob) { p.foto = await comprimirImagem(blob); toast('Produto identificado, com foto da internet'); }
+      else toast('Produto identificado. Fiquei com a sua foto.');
+      mostrarFoto();
+    } catch (e) { mostrarFoto(); toast(e.message || 'Não consegui identificar'); }
+  });
   el.querySelectorAll('[data-foto]').forEach(i => i.onchange = async () => {
     const file = i.files[0]; if (!file) return;
     fa.innerHTML = '<span>Preparando foto…</span>';
@@ -290,7 +329,7 @@ export function viewProdutoForm(el, id, qs) {
       un: granel ? 'kg' : p.un, tam: granel ? 1 : (parseNum(f.tam.value) || 1), granel, codigo: cod, foto: p.foto || null,
       alvo: parseNum(f.alvo.value) || null, criado: novo ? Date.now() : (prod(id)?.criado || Date.now())
     };
-    delete obj._imagemUrl;
+    delete obj._imagemUrl; delete obj._minha;
     const salvo = put('produtos', obj);
     if (mostrarPreco) {
       const pr = parseNum(f.preco?.value);
