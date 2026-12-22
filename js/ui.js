@@ -3,6 +3,7 @@ import { esc, iniciais, corOk, brl } from './util.js';
 import { figura } from './capa.js';
 import { cascataSheet } from './anim.js';
 import { carrinho } from './arte.js';
+import { abrirCamada } from './nav.js';
 
 const sv = (d, extra = '') => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
 export const ICON = {
@@ -47,7 +48,7 @@ export function chipPct(v, cls = '') {
 // ---------- Folha inferior (sheet)
 let sheetAtual = null;
 export function abrirSheet(html, { onMount, onClose, alto = false } = {}) {
-  fecharSheet(true);
+  fecharSheet();
   const wrap = document.createElement('div');
   wrap.className = 'sheet-wrap';
   wrap.innerHTML = `<div class="sheet-bg" data-fechar></div><section class="sheet ${alto ? 'alto' : ''}" role="dialog" aria-modal="true"><span class="grip" aria-hidden="true"></span>${html}</section>`;
@@ -55,21 +56,22 @@ export function abrirSheet(html, { onMount, onClose, alto = false } = {}) {
   requestAnimationFrame(() => wrap.classList.add('on'));
   const el = wrap.querySelector('.sheet');
   wrap.addEventListener('click', e => { if (e.target.closest('[data-fechar]')) fecharSheet(); });
-  sheetAtual = { wrap, onClose };
-  history.pushState({ sheet: true }, '');
+  // Enquanto a folha some, um segundo toque não repete a ação
+  wrap.addEventListener('click', e => { if (wrap.dataset.saindo) { e.stopPropagation(); e.preventDefault(); } }, true);
+  sheetAtual = { wrap, onClose, soltar: abrirCamada(() => fecharSheet()) };
   onMount && onMount(el);
   cascataSheet(el);
   return el;
 }
-export function fecharSheet(semHistorico) {
+export function fecharSheet() {
   if (!sheetAtual) return;
-  const { wrap, onClose } = sheetAtual; sheetAtual = null;
-  wrap.classList.remove('on');
+  const { wrap, onClose, soltar } = sheetAtual; sheetAtual = null;
+  wrap.dataset.saindo = '1'; wrap.classList.remove('on');
+  soltar();
   setTimeout(() => wrap.remove(), 220);
   onClose && onClose();
-  if (!semHistorico && history.state && history.state.sheet) history.back();
+  window.dispatchEvent(new Event('folha-fechou'));
 }
-window.addEventListener('popstate', () => { if (sheetAtual) fecharSheet(true); });
 export const sheetAberto = () => !!sheetAtual;
 
 // ---------- Aviso rápido
@@ -82,14 +84,15 @@ export function toast(msg, tipo = '') {
 }
 
 // ---------- Confirmação
-export function confirmar({ titulo, texto = '', ok = 'Confirmar', perigo = false }) {
+export function confirmar({ titulo, texto = '', ok = 'Confirmar', nao = 'Cancelar', perigo = false }) {
   return new Promise(res => {
     const d = document.createElement('div');
     d.className = 'dlg-wrap on';
-    d.innerHTML = `<div class="dlg" role="alertdialog" aria-modal="true"><h2>${esc(titulo)}</h2>${texto ? `<p>${esc(texto)}</p>` : ''}<div class="dlg-acoes"><button class="btn contorno" data-r="0">Cancelar</button><button class="btn ${perigo ? 'perigo' : 'verde'}" data-r="1">${esc(ok)}</button></div></div>`;
+    d.innerHTML = `<div class="dlg" role="alertdialog" aria-modal="true"><h2>${esc(titulo)}</h2>${texto ? `<p>${esc(texto)}</p>` : ''}<div class="dlg-acoes"><button class="btn contorno" data-r="0">${esc(nao)}</button><button class="btn ${perigo ? 'perigo' : 'verde'}" data-r="1">${esc(ok)}</button></div></div>`;
     document.body.appendChild(d);
     d.querySelector('[data-r="1"]').focus();
-    d.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b && e.target !== d) return; d.remove(); res(b ? b.dataset.r === '1' : false); });
+    const soltar = abrirCamada(() => { d.remove(); res(false); });
+    d.addEventListener('click', e => { const b = e.target.closest('[data-r]'); if (!b && e.target !== d) return; d.remove(); soltar(); res(b ? b.dataset.r === '1' : false); });
   });
 }
 

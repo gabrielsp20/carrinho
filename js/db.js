@@ -12,7 +12,11 @@ let notifyT = null;
 function notify() { clearTimeout(notifyT); notifyT = setTimeout(() => subs.forEach(f => { try { f(); } catch (e) { console.error(e); } }), 10); }
 
 export const temNuvem = () => !!(FIREBASE_CONFIG && FIREBASE_CONFIG.apiKey && FIREBASE_CONFIG.projectId);
-export const info = { modo: 'local', usuario: null, sincronizado: true, pendentes: false };
+export const info = { modo: 'local', usuario: null, erro: false, pendentes: new Set() };
+// Quem mostra o aviso quando a nuvem recusa uma gravação (definido pelo app)
+let avisar = () => { };
+export const aoFalhar = fn => { avisar = fn; };
+const falhou = e => { console.error('nuvem', e); info.erro = true; avisar(e); };
 
 // ---------- Local (IndexedDB)
 const Local = {
@@ -99,7 +103,7 @@ export function conectarUsuario(user) {
         S[col] = snap.docs.map(d => d.data());
         chegou.add(col);
         if (!snap.metadata.fromCache) doServidor.add(col);
-        info.pendentes = snap.metadata.hasPendingWrites || info.pendentes && !doServidor.has(col);
+        if (snap.metadata.hasPendingWrites) info.pendentes.add(col); else info.pendentes.delete(col);
         notify();
         if (chegou.size === COLS.length) resolve({ doServidor: doServidor.size === COLS.length });
       }, err => { console.error(col, err); chegou.add(col); if (chegou.size === COLS.length) resolve({ doServidor: false }); });
@@ -121,12 +125,15 @@ export function put(col, obj) {
   const a = S[col], i = a.findIndex(x => x.id === obj.id);
   if (i >= 0) a[i] = obj; else a.push(obj);
   notify();
-  if (info.modo === 'nuvem') Nuvem.fs.setDoc(ref(col, obj.id), limpar(obj)).catch(e => console.error('salvar', col, e));
+  if (info.modo === 'nuvem') Nuvem.fs.setDoc(ref(col, obj.id), limpar(obj)).then(() => { info.erro = false; }, falhou);
   else Local.put(col, obj);
   return obj;
 }
 
+// Na nuvem, a gravação vale na hora neste aparelho e segue sozinha para o servidor.
+// Não dá para esperar a resposta: sem internet ela só chega quando a conexão voltar.
 export async function putMany(col, arr) {
+  if (!arr.length) return;
   arr.forEach(o => { if (!o.id) o.id = uid(); o.atualizado = o.atualizado || Date.now(); });
   const map = new Map(S[col].map(x => [x.id, x]));
   arr.forEach(o => map.set(o.id, o));
@@ -137,7 +144,7 @@ export async function putMany(col, arr) {
     for (let i = 0; i < arr.length; i += 400) {
       const b = writeBatch(Nuvem.db);
       arr.slice(i, i + 400).forEach(o => b.set(ref(col, o.id), limpar(o)));
-      await b.commit().catch(e => console.error('lote', e));
+      b.commit().catch(falhou);
     }
   } else await Local.putMany(col, arr);
 }
@@ -145,11 +152,12 @@ export async function putMany(col, arr) {
 export function del(col, id) {
   S[col] = S[col].filter(x => x.id !== id);
   notify();
-  if (info.modo === 'nuvem') Nuvem.fs.deleteDoc(ref(col, id)).catch(e => console.error('apagar', e));
+  if (info.modo === 'nuvem') Nuvem.fs.deleteDoc(ref(col, id)).catch(falhou);
   else Local.del(col, id);
 }
 
 export async function delMany(col, ids) {
+  if (!ids.length) return;
   const set = new Set(ids);
   S[col] = S[col].filter(x => !set.has(x.id));
   notify();
@@ -158,7 +166,7 @@ export async function delMany(col, ids) {
     for (let i = 0; i < ids.length; i += 400) {
       const b = writeBatch(Nuvem.db);
       ids.slice(i, i + 400).forEach(id => b.delete(ref(col, id)));
-      await b.commit().catch(e => console.error(e));
+      b.commit().catch(falhou);
     }
   } else await Local.write(col, s => ids.forEach(id => s.delete(id)));
 }
@@ -190,14 +198,16 @@ export function exportarTudo() {
 
 export async function importarTudo(obj, substituir) {
   const d = obj && obj.dados;
-  if (!d) throw new Error('Arquivo não é um backup do Carrinho');
+  const serve = o => o && typeof o === 'object' && typeof o.id === 'string';
+  if (!d || !COLS.some(c => Array.isArray(d[c]) && d[c].length)) throw new Error('não é um backup do Carrinho');
+  if (COLS.some(c => d[c] != null && (!Array.isArray(d[c]) || !d[c].every(serve))) || (d.compras || []).some(c => !Array.isArray(c.itens) || !c.data)) throw new Error('o backup está incompleto');
   for (const c of COLS) {
     if (substituir) await delMany(c, S[c].map(x => x.id));
     if (Array.isArray(d[c]) && d[c].length) await putMany(c, d[c]);
   }
 }
 
-export async function apagarTudo() { for (const c of COLS) await delMany(c, S[c].map(x => x.id)); }
+export async function apagarTudo() { for (const c of COLS) await delMany(c, S[c].map(x => x.id)); garantirCategorias(); }
 
 // Pede ao navegador para não apagar os dados locais sozinho
 export function pedirArmazenamentoPersistente() { try { navigator.storage?.persist?.(); } catch { } }

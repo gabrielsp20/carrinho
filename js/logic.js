@@ -1,6 +1,6 @@
 // Regras de negócio: preços, variações, estimativas e comparações entre mercados.
 import { S, get, onChange } from './db.js';
-import { precoUnit, daysBetween, today, norm } from './util.js';
+import { precoUnit, daysBetween, today, norm, num, unidadeBase } from './util.js';
 
 export const DIAS_RECENTE = 60;
 
@@ -11,6 +11,9 @@ export const cat = id => get('categorias', id);
 export const catsOrdenadas = () => [...S.categorias].sort((a, b) => (a.ordem ?? 99) - (b.ordem ?? 99) || a.nome.localeCompare(b.nome));
 export const mercadosOrdenados = () => [...S.mercados].sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
 export const grupoDe = p => (p && p.grupo && p.grupo.trim()) || (p && p.nome) || '';
+// Valor de um item, arredondado em centavos como na nota do mercado
+export const valorItem = it => it.preco != null ? Math.round(it.preco * (Number(it.qtd) || 1) * 100 + 1e-6) / 100 : 0;
+export const totalItens = itens => Math.round(itens.reduce((s, i) => s + valorItem(i), 0) * 100) / 100;
 export const compraAberta = () => S.compras.find(c => c.status === 'aberta');
 export const comprasFechadas = () => S.compras.filter(c => c.status !== 'aberta').sort((a, b) => b.data.localeCompare(a.data) || (b.ts || 0) - (a.ts || 0));
 
@@ -34,9 +37,17 @@ export const vezesComprado = pid => precosDe(pid).length;
 // Preço por unidade-base (kg, L ou un), usando a embalagem gravada no registro
 export function unitario(r, p) {
   p = p || prod(r.produtoId) || {};
-  if (p.granel) return r.preco;
+  if (p.granel && unidadeBase(r.un) !== 'kg') return r.preco;
   return precoUnit(r.preco, r.tam ?? p.tam ?? 1, r.un ?? p.un ?? 'un');
 }
+
+// Embalagem do registro em texto ("500 g") e se dois registros têm tamanhos diferentes de verdade (1 L e 1000 ml são iguais)
+export const tamDe = (r, p) => num(r.tam ?? p.tam ?? 1, 3) + ' ' + (r.un ?? p.un);
+const conteudo = (r, p) => 1 / precoUnit(1, r.tam ?? p.tam ?? 1, r.un ?? p.un ?? 'un');
+export const mudouTam = (a, b, p) => !p.granel && (unidadeBase(a.un ?? p.un) !== unidadeBase(b.un ?? p.un) || Math.abs(conteudo(a, p) - conteudo(b, p)) > 1e-6);
+// Só dá para comparar preço por unidade quando a unidade é a mesma (kg com kg, L com L)
+const comparavel = (a, b, p) => p.granel || unidadeBase(a.un ?? p.un) === unidadeBase(b.un ?? p.un);
+export const recente = (r, dias = DIAS_RECENTE) => daysBetween(r.data, today()) <= dias;
 
 export function ultimoEm(pid, mid, semPromo = false) {
   const a = precosDe(pid);
@@ -67,21 +78,22 @@ export function variacao(pid) {
   const last = a[a.length - 1];
   let prev = null;
   for (let i = a.length - 2; i >= 0; i--) if (a[i].mercadoId === last.mercadoId) { prev = a[i]; break; }
-  if (!prev) return { last, prev: null, pct: null };
+  if (!prev || !comparavel(prev, last, p)) return { last, prev: null, pct: null };
   const u1 = unitario(prev, p), u2 = unitario(last, p);
-  return { last, prev, pct: u1 ? (u2 - u1) / u1 * 100 : null, tamMudou: (prev.tam ?? p.tam) !== (last.tam ?? p.tam) };
+  return { last, prev, pct: u1 ? (u2 - u1) / u1 * 100 : null, tamMudou: mudouTam(prev, last, p) };
 }
 
 // Menor preço recente (por unidade) entre os mercados
 export function melhorRecente(pid, dias = DIAS_RECENTE) {
-  const p = prod(pid); const hoje = today();
+  const p = prod(pid);
   let best = null, maisNovo = null;
   for (const { rec, mercado } of ultimosPorMercado(pid)) {
     if (!maisNovo || rec.data > maisNovo.rec.data) maisNovo = { rec, mercado };
-    if (rec.promo) continue;
-    if (daysBetween(rec.data, hoje) > dias) continue;
-    const u = unitario(rec, p);
-    if (!best || u < best.unit) best = { rec, mercado, unit: u };
+    // Se a última foi promoção, vale o último preço normal daquele mercado
+    const r = rec.promo ? ultimoEm(pid, mercado.id, true) : rec;
+    if (!r || !recente(r, dias)) continue;
+    const u = unitario(r, p);
+    if (!best || u < best.unit) best = { rec: r, mercado, unit: u };
   }
   return best || (maisNovo ? { ...maisNovo, antigo: true } : null);
 }
@@ -126,9 +138,9 @@ export function estimativaMercado(mid, itens) {
 
 // Comparação entre mercados: quanto cada um cobra a mais que o mais barato, nos produtos em comum
 export function indiceMercados(dias = DIAS_RECENTE) {
-  const hoje = today(); const soma = new Map(); let comuns = 0;
+  const soma = new Map(); let comuns = 0;
   for (const p of S.produtos) {
-    const recentes = ultimosPorMercado(p.id).filter(x => !x.rec.promo && daysBetween(x.rec.data, hoje) <= dias);
+    const recentes = ultimosPorMercado(p.id).map(x => ({ mercado: x.mercado, rec: ultimoEm(p.id, x.mercado.id, true) })).filter(x => x.rec && recente(x.rec, dias) && comparavel(x.rec, { un: p.un }, p)).map(x => ({ ...x, unit: unitario(x.rec, p) }));
     if (recentes.length < 2) continue;
     comuns++;
     const min = Math.min(...recentes.map(x => x.unit));

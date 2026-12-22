@@ -11,6 +11,9 @@ const BRL = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' 
 export const brl = v => (v == null || isNaN(v)) ? '—' : BRL.format(v);
 export const num = (v, d = 2) => (v == null || isNaN(v)) ? '' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: d });
 
+// Para preencher campos: sem ponto de milhar, senão 1500 viraria "1.500" e seria lido como 1,5
+export const numCampo = (v, d = 3) => (v == null || isNaN(v)) ? '' : Number(v).toLocaleString('pt-BR', { maximumFractionDigits: d, useGrouping: false });
+
 export function parseNum(s) {
   if (s == null) return null;
   s = String(s).trim().replace(/\s|R\$/g, '');
@@ -28,7 +31,10 @@ export const today = () => ymd();
 export function parseYmd(s) { const [y, m, d] = s.split('-').map(Number); return new Date(y, m - 1, d); }
 export function addDays(s, n) { const d = parseYmd(s); d.setDate(d.getDate() + n); return ymd(d); }
 export function daysBetween(a, b) { return Math.round((parseYmd(b) - parseYmd(a)) / 86400000); }
-export function fmtD(s) { if (!s) return ''; const [, m, d] = s.split('-'); return d + '/' + m; }
+// Dia e mês; com o ano quando já faz tempo, para não parecer recente
+export function fmtD(s) { if (!s) return ''; if (Math.abs(daysBetween(s, today())) > 300) return fmtDL(s); const [, m, d] = s.split('-'); return d + '/' + m; }
+// Data de um campo: nunca vazia nem no futuro
+export const dataValida = s => { const h = today(); return /^\d{4}-\d{2}-\d{2}$/.test(s || '') && s >= '2000-01-01' && s <= h ? s : h; };
 export function fmtDL(s) { if (!s) return ''; const [y, m, d] = s.split('-'); return d + '/' + m + '/' + y.slice(2); }
 export const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'];
 export const MESES_LONGO = ['Janeiro', 'Fevereiro', 'Março', 'Abril', 'Maio', 'Junho', 'Julho', 'Agosto', 'Setembro', 'Outubro', 'Novembro', 'Dezembro'];
@@ -61,7 +67,7 @@ export function rotuloTam(p) {
 }
 export function rotuloQtd(qtd, p) {
   if (p && p.granel) return num(qtd, 3) + ' kg';
-  return num(qtd, 0) + (qtd == 1 ? ' un' : ' un');
+  return num(qtd, 3) + ' un';
 }
 
 export function fmtPct(v) {

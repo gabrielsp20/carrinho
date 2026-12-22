@@ -57,7 +57,7 @@ export async function sairRolando(svg) {
 // ---------- Menu: a pílula laranja estica até a aba tocada e os ícones abrem espaço
 let menu = null;
 export function deslizarMenu(app) {
-  const nav = app.querySelector('.nav > div'); if (!nav) return;
+  const nav = app.querySelector('.nav > div'); if (!nav || nav.querySelector('.pilula')) return;
   const as = [...nav.children], on = as.findIndex(a => a.classList.contains('on')); if (on < 0) return;
   const agora = { on, w: nav.offsetWidth, r: as.map(a => [a.offsetLeft, a.offsetWidth]) }, antes = menu; menu = agora;
   if (!antes || antes.on === on || antes.w !== agora.w || calmo()) return;

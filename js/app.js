@@ -1,5 +1,5 @@
 // Início do app: abertura, login, rotas e redesenho automático quando os dados mudam.
-import { S, onChange, temNuvem, info, abrirLocal, iniciarNuvem, observarLogin, entrarGoogle, conectarUsuario, dadosLocais, limparLocal, putMany, garantirCategorias, COLS, pedirArmazenamentoPersistente, put } from './db.js';
+import { S, onChange, temNuvem, info, abrirLocal, iniciarNuvem, observarLogin, entrarGoogle, conectarUsuario, dadosLocais, limparLocal, putMany, garantirCategorias, COLS, pedirArmazenamentoPersistente, put, aoFalhar } from './db.js';
 import { $, esc, comprimirImagem } from './util.js';
 import { sheetAberto, abrirSheet, fecharSheet, toast, thumb } from './ui.js';
 import { corDe } from './capa.js';
@@ -12,10 +12,11 @@ import { carrinho } from './arte.js';
 import { ilustracaoDe } from './ilustracoes.js';
 import { direcao, telaAnterior, animarTela, animarMudanca } from './anim.js';
 import { deslizarMenu } from './motion.js';
+import { go, trocar, voltarPara } from './nav.js';
 
 const app = $('#app');
 const AO_VIVO = new Set(['lista', 'catalogo', 'precos', 'compras', 'mais', 'compra', 'produto', 'nova-compra']);
-let rotaAtual = '';
+let rotaAtual = '', faltaRedesenhar = false;
 
 function rota() {
   const h = location.hash.replace(/^#\/?/, '') || 'lista';
@@ -40,6 +41,20 @@ function desenhar(manterRolagem = false, dir = null) {
   const sc = manterRolagem ? window.scrollY : d === 'tras' ? posicao.get(location.hash) : 0;
   app.className = 'app tela-' + (r.nome === 'compra' && r.arg ? 'detalhe' : r.nome === 'mercados' ? 'mais' : r.nome);
   app.style.removeProperty('--tom');
+  try { montar(r); }
+  catch (e) {
+    // Um dado estranho não pode deixar a tela em branco
+    console.error('tela', r.nome, e);
+    app.innerHTML = '<div class="vazio"><h2>Esta tela não abriu</h2><p>Seus dados continuam salvos.</p><a class="btn claro-c" href="#/lista">Ir para a lista</a></div>';
+  }
+  corDaBarra(r.nome === 'compra' && r.arg ? '' : r.nome);
+  window.scrollTo(0, sc || 0);
+  if (mesma) animarMudanca(app); else animarTela(app, dir || d);
+  deslizarMenu(app);
+  rotaAtual = location.hash; faltaRedesenhar = false;
+}
+
+function montar(r) {
   switch (r.nome) {
     case 'lista': viewLista(app); break;
     case 'adicionar': viewAdicionar(app, r.arg || 'lista'); break;
@@ -53,20 +68,15 @@ function desenhar(manterRolagem = false, dir = null) {
     case 'compras': viewCompras(app); break;
     case 'mais': case 'mercados': viewMais(app); break;
     case 'compartilhado': receberCompartilhado(); break;
-    default: location.hash = '#/lista'; return;
+    default: trocar('#/lista');
   }
-  corDaBarra(r.nome === 'compra' && r.arg ? '' : r.nome);
-  window.scrollTo(0, sc || 0);
-  if (mesma) animarMudanca(app); else animarTela(app, dir || d);
-  deslizarMenu(app);
-  rotaAtual = location.hash;
 }
 
 // Ao abrir um produto, a capa tocada cresce até virar a capa grande da tela
 let capaTocada = null;
 document.addEventListener('click', e => { const a = e.target.closest('a[href^="#/produto/"]'); capaTocada = a && app.contains(a) ? a.querySelector('img') : null; }, true);
 window.addEventListener('hashchange', () => {
-  if (sheetAberto()) fecharSheet(true);
+  if (sheetAberto()) fecharSheet();
   if (rotaAtual) posicao.set(rotaAtual, window.scrollY);
   const c = capaTocada; capaTocada = null;
   const r = rota(), transita = document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -93,20 +103,25 @@ window.addEventListener('hashchange', () => {
 // Seta de voltar: leva à tela de onde você veio, não a um lugar fixo
 document.addEventListener('click', e => {
   const a = e.target.closest('a[data-voltar]'), antes = telaAnterior(); if (!a || !antes) return;
-  e.preventDefault();
-  const nav = window.navigation, ant = nav?.currentEntry && nav.entries()[nav.currentEntry.index - 1];
-  if (ant && new URL(ant.url).hash === antes) history.back(); else location.hash = antes;
+  e.preventDefault(); voltarPara(antes);
 });
 
 // Redesenha a tela atual quando os dados mudam (sem atrapalhar quem está digitando)
-onChange(() => {
+// Se não der agora (folha aberta ou digitando), redesenha assim que ela fechar ou você sair do campo
+function redesenhar() {
   const r = rota();
-  if (!AO_VIVO.has(r.nome) || sheetAberto()) return;
+  if (!AO_VIVO.has(r.nome) || location.hash !== rotaAtual) return;
   const a = document.activeElement;
-  if (a && app.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName)) return;
-  if (r.nome === 'compra' && r.arg) return;
+  if (sheetAberto() || (a && app.contains(a) && /INPUT|TEXTAREA|SELECT/.test(a.tagName))) { faltaRedesenhar = true; return; }
   desenhar(true);
-});
+}
+onChange(redesenhar);
+const retomar = () => setTimeout(() => { if (faltaRedesenhar) redesenhar(); }, 30);
+window.addEventListener('folha-fechou', retomar);
+app.addEventListener('focusout', retomar);
+
+let ultimoAviso = 0;
+aoFalhar(() => { if (Date.now() - ultimoAviso < 15000) return; ultimoAviso = Date.now(); toast('Não consegui salvar na nuvem. Verifique a internet.'); });
 
 
 // ---------- Foto recebida pelo "Compartilhar" do Android
@@ -118,16 +133,19 @@ async function receberCompartilhado() {
     const res = await cache.match('shared-image');
     if (res) { foto = await comprimirImagem(await res.blob()); await cache.delete('shared-image'); }
   } catch { }
-  if (!foto) { toast('Não recebi nenhuma imagem'); location.hash = '#/catalogo'; return; }
+  if (!foto) { toast('Não recebi nenhuma imagem'); trocar('#/catalogo'); return; }
   let rasc = null;
   try { rasc = JSON.parse(localStorage.getItem('rascunhoWeb') || 'null'); } catch { }
   localStorage.removeItem('rascunhoWeb');
   if (rasc && Date.now() - rasc.quando < 30 * 60000) {
-    if (rasc.id && rasc.id !== 'novo' && prod(rasc.id)) { put('produtos', { ...prod(rasc.id), foto }); toast('Foto salva no produto'); location.hash = '#/produto/' + rasc.id; return; }
+    if (rasc.id && rasc.id !== 'novo' && prod(rasc.id)) {
+      sessionStorage.setItem('rascunhoProduto', JSON.stringify({ ...rasc.campos, fotoShare: foto }));
+      toast('Foto recebida. Toque em Salvar para guardar.'); trocar(`#/produto-form/${rasc.id}?r=1`); return;
+    }
     sessionStorage.setItem('rascunhoProduto', JSON.stringify({ ...rasc.campos, fotoShare: foto }));
-    location.hash = `#/produto-form/novo?r=1&ctx=${rasc.ctx || ''}`; return;
+    trocar(`#/produto-form/novo?r=1&ctx=${rasc.ctx || ''}${rasc.campos?.item ? '&item=' + encodeURIComponent(rasc.campos.item) : ''}`); return;
   }
-  location.hash = '#/catalogo';
+  trocar('#/catalogo');
   setTimeout(() => escolherProdutoParaFoto(foto), 300);
 }
 
@@ -140,8 +158,8 @@ function escolherProdutoParaFoto(foto) {
       const res = sh.querySelector('#res'), q = sh.querySelector('#q');
       const d = () => { const l = q.value.trim() ? buscarProdutos(q.value) : maisComprados(8); res.innerHTML = l.map(p => `<button class="row" data-p="${esc(p.id)}">${thumb(p)}<span class="row-txt"><b>${esc(p.nome)}</b></span></button>`).join(''); };
       q.oninput = d; d();
-      res.onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; put('produtos', { ...prod(b.dataset.p), foto }); fecharSheet(); toast('Foto salva'); location.hash = '#/produto/' + b.dataset.p; };
-      sh.querySelector('#novo').onclick = () => { sessionStorage.setItem('rascunhoProduto', JSON.stringify({ fotoShare: foto })); fecharSheet(); location.hash = '#/produto-form/novo?r=1'; };
+      res.onclick = e => { const b = e.target.closest('[data-p]'); if (!b) return; put('produtos', { ...prod(b.dataset.p), foto }); toast('Foto salva'); go('#/produto/' + b.dataset.p); };
+      sh.querySelector('#novo').onclick = () => { sessionStorage.setItem('rascunhoProduto', JSON.stringify({ fotoShare: foto })); go('#/produto-form/novo?r=1'); };
     }
   });
 }
@@ -157,6 +175,14 @@ function telaLogin(temLocal) {
   $('#entrar').onclick = async () => {
     try { await entrarGoogle(); } catch (e) { toast('Não foi possível entrar: ' + (e.code || e.message)); }
   };
+}
+
+// Sem internet e sem a parte da conta guardada no aparelho (só acontece logo depois de instalar)
+function telaSemConexao() {
+  app.className = 'app';
+  app.innerHTML = `<div class="vazio">${carrinho([])}<h2>Sem internet agora</h2><p>Seus dados estão seguros na conta. O app abre sozinho quando a conexão voltar.</p><button class="btn claro-c" id="denovo">Tentar de novo</button></div>`;
+  $('#denovo').onclick = () => location.reload();
+  window.addEventListener('online', () => location.reload(), { once: true });
 }
 
 export const DE_CAPA = ['Café', 'Tomate', 'Arroz', 'Banana', 'Leite', 'Alface', 'Pão', 'Laranja', 'Refrigerante', 'Macarrão', 'Detergente'];
@@ -187,7 +213,7 @@ function manterAtualizado() {
 
 async function iniciar() {
   const t0 = Date.now();
-  if (location.hash === '#/inicio') history.replaceState(null, '', '#/lista');
+  if (!location.hash || location.hash === '#/inicio') history.replaceState(null, '', '#/lista');
   const minimo = matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 1750;
   const esperarAbertura = () => new Promise(r => setTimeout(r, Math.max(0, minimo - (Date.now() - t0))));
   pedirArmazenamentoPersistente();
@@ -206,6 +232,8 @@ async function iniciar() {
   try { await iniciarNuvem(); }
   catch (e) {
     console.error(e);
+    // Quem já tem conta não pode cair num app vazio: o que fosse anotado ali não iria para a nuvem
+    if (localStorage.getItem('temConta')) { await esperarAbertura(); tirarAbertura(); telaSemConexao(); return; }
     await abrirLocal(); garantirCategorias(); await esperarAbertura(); tirarAbertura(); desenhar();
     toast('Sem conexão com a conta agora. Usando os dados deste aparelho.');
     return;
@@ -213,6 +241,7 @@ async function iniciar() {
   let primeira = true;
   observarLogin(async user => {
     if (!user) { local = await dadosLocais(); await esperarAbertura(); tirarAbertura(); telaLogin(COLS.some(c => local[c].length)); return; }
+    try { localStorage.setItem('temConta', '1'); } catch { }
     const { doServidor } = await conectarUsuario(user);
     if (doServidor) {
       local = local || await dadosLocais();

@@ -3,6 +3,7 @@
 // exige a mesma leitura mais de uma vez, lê só o que está dentro da mira (em resolução cheia)
 // e usa dois motores: o do Android (BarcodeDetector) e o ZXing, que também funciona sem ele.
 import { ICON } from './ui.js';
+import { abrirCamada } from './nav.js';
 
 const NATIVOS = ['ean_13', 'ean_8', 'upc_a'];
 const espera = ms => new Promise(r => setTimeout(r, ms));
@@ -145,10 +146,12 @@ export function lerCodigo() {
     const video = $('video'), msg = $('.leitor-msg'), mira = $('.mira');
     let stream = null, vivo = true, track = null;
 
+    let acabou = false;
     const fim = cod => {
-      vivo = false;
+      if (acabou) return;
+      acabou = true; vivo = false;
       stream && stream.getTracks().forEach(t => t.stop());
-      ov.remove(); document.removeEventListener('keydown', tecla);
+      ov.remove(); document.removeEventListener('keydown', tecla); soltar();
       resolve(cod || null);
     };
     const achou = async cod => {
@@ -162,6 +165,7 @@ export function lerCodigo() {
     };
     const tecla = e => { if (e.key === 'Escape') fim(null); };
     document.addEventListener('keydown', tecla);
+    const soltar = abrirCamada(() => fim(null));
     $('[data-x]').onclick = () => fim(null);
 
     // Digitação: confere o dígito verificador na hora

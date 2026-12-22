@@ -2,8 +2,8 @@
 import { pulsar } from './anim.js';
 import { carrinho, imagensDe } from './arte.js';
 import { S, put, del } from './db.js';
-import { esc, brl, num, norm, parseNum, rotuloTam } from './util.js';
-import { prod, cat, catsOrdenadas, compraAberta, comprasFechadas, melhorDoItem, categoriaDoItem, buscarProdutos, maisComprados, produtosDoGrupo, grupoDe, merc, mercadosOrdenados, estimativaMercado, precosDe } from './logic.js';
+import { esc, brl, num, numCampo, norm, parseNum, rotuloTam } from './util.js';
+import { prod, cat, catsOrdenadas, compraAberta, comprasFechadas, melhorDoItem, categoriaDoItem, buscarProdutos, maisComprados, produtosDoGrupo, grupoDe, merc, mercadosOrdenados, estimativaMercado, precosDe, totalItens } from './logic.js';
 import { ICON, thumbItem, navBar, cabecalho, barraClara, abrirSheet, fecharSheet, toast, topoSimples, ponto } from './ui.js';
 import { bloco, blocoMais } from './capa.js';
 import { apagarComDesfazer } from './desfazer.js';
@@ -11,7 +11,7 @@ import { montarCaixa } from './caixa.js';
 import { lerCodigo } from './scan.js';
 import { tratarCodigo } from './views-produto.js';
 
-export const go = h => { location.hash = h; };
+import { go, trocar, voltarPara, pedirPreco } from './nav.js';
 
 function nomeItem(it) { const p = it.produtoId && prod(it.produtoId); return p ? p.nome : it.nome; }
 
@@ -20,7 +20,7 @@ export function ordemCorredor(itens) {
   const o = catsOrdenadas().map(c => c.id), pos = i => { const k = o.indexOf(categoriaDoItem(i)); return k < 0 ? 999 : k; };
   return itens.slice().sort((a, b) => pos(a) - pos(b) || (a.ts || 0) - (b.ts || 0));
 }
-export const qtdTxt = (q, p) => p && p.granel ? num(q, 3) + ' kg' : num(q, 0);
+export const qtdTxt = (q, p) => p && p.granel ? num(q, 3) + ' kg' : num(q, 3);
 
 // Quanto a lista deve custar: no mercado que cobre mais itens e, no empate, no mais barato
 function estimativa(itens) {
@@ -36,7 +36,7 @@ export function viewLista(el) {
   };
   let barra;
   if (aberta) {
-    const pg = aberta.itens.filter(i => i.pego), tot = pg.reduce((s, i) => s + (i.preco || 0) * (Number(i.qtd) || 1), 0);
+    const pg = aberta.itens.filter(i => i.pego), tot = totalItens(pg);
     barra = barraClara(`No ${esc(merc(aberta.mercadoId)?.nome || 'mercado')}, ${pg.length} de ${aberta.itens.length}`, brl(tot), `<a class="btn pri" href="#/compra">Continuar</a>`);
   } else {
     const e = itens.length ? estimativa(itens) : null;
@@ -69,8 +69,8 @@ function sheetItemLista(id) {
   abrirSheet(`
     <div class="sh-cab">${thumbItem(it, p)}<div><h2>${esc(nomeItem(it))}</h2><small>${p ? esc(rotuloTam(p)) : 'qualquer marca'}</small></div></div>
     <div class="linha-campo"><span>Quantidade</span>
-      ${granel ? `<label class="campo-peq"><input id="q" inputmode="decimal" value="${esc(num(it.qtd, 3))}" aria-label="Peso em kg"> kg</label>`
-      : `<div class="stepper"><button class="ib" data-d="-1" aria-label="Diminuir">−</button><b id="qv">${num(it.qtd, 0)}</b><button class="ib" data-d="1" aria-label="Aumentar">+</button></div>`}
+      ${granel ? `<label class="campo-peq"><input id="q" inputmode="decimal" value="${esc(numCampo(it.qtd))}" aria-label="Peso em kg"> kg</label>`
+      : `<div class="stepper"><button class="ib" data-d="-1" aria-label="Diminuir">−</button><b id="qv">${num(it.qtd, 3)}</b><button class="ib" data-d="1" aria-label="Aumentar">+</button></div>`}
     </div>
     ${alternativas.length ? `<p class="mini">Você já comprou ${alternativas.length > 1 ? 'estes' : 'este'}: ${alternativas.slice(0, 3).map(a => esc(a.nome + (a.marca ? ' ' + a.marca : ''))).join(', ')}</p>` : ''}
     <div class="acoes">
@@ -91,7 +91,7 @@ function sheetItemLista(id) {
 let ultimaBusca = '';
 export function viewAdicionar(el, ctx) {
   const naCompra = ctx === 'compra';
-  if (naCompra && !compraAberta()) { go('#/lista'); return; }
+  if (naCompra && !compraAberta()) { trocar('#/lista'); return; }
   const volta = naCompra ? '#/compra' : '#/lista';
   el.innerHTML = `
   ${topoSimples(naCompra ? 'O que você pegou?' : 'Adicionar à lista', volta, `<button class="redondo" id="scan" aria-label="Ler código de barras">${ICON.codigo}</button>`)}
@@ -128,25 +128,30 @@ export function viewAdicionar(el, ctx) {
       ${blocoMais('Novo produto', '', `#/produto-form/novo?ctx=${naCompra ? 'compra' : 'lista'}&nome=${encodeURIComponent(q)}`, ICON.mais1)}</div>`;
     res.querySelectorAll('[data-p]').forEach(b => b.onclick = () => { const p = prod(b.dataset.p); if (!p) return; alternar(p); if (!naCompra) marcar(p.id); });
     res.querySelectorAll('[data-gen]').forEach(b => b.onclick = () => {
-      const g = b.dataset.gen; put('lista', { nome: g, categoriaId: produtosDoGrupo(g)[0]?.categoriaId || null, qtd: 1, ts: Date.now() }); toast(g + ' na lista');
+      const g = b.dataset.gen;
+      if (S.lista.some(i => !i.produtoId && norm(i.nome) === norm(g))) { toast(g + ' já está na lista'); return; }
+      put('lista', { nome: g, categoriaId: produtosDoGrupo(g)[0]?.categoriaId || null, qtd: 1, ts: Date.now() }); toast(g + ' na lista');
       inp.value = ''; pe(); desenhar(); inp.focus();
     });
     res.querySelectorAll('[data-novo]').forEach(b => b.onclick = () => {
       const nome = b.dataset.novo.replace(/^./, c => c.toUpperCase());
       if (naCompra) { adicionarNaCompra(null, nome); return; }
+      if (S.lista.some(i => !i.produtoId && norm(i.nome) === norm(nome))) { toast(nome + ' já está na lista'); return; }
       escolherCategoria(nome, catId => { put('lista', { nome, categoriaId: catId, qtd: 1, ts: Date.now() }); toast(nome + ' na lista'); inp.value = ''; pe(); desenhar(); });
     });
   };
   // Troca só o bloco tocado, sem redesenhar a grade
   const marcar = id => { const b = res.querySelector(`[data-p="${CSS.escape(id)}"]`), p = prod(id); if (b) { const t = document.createElement('template'); t.innerHTML = blocoP(p); const n = t.content.firstElementChild; n.onclick = b.onclick; b.replaceWith(n); pulsar(n); n.onclick = () => { alternar(p); marcar(id); }; } caixa?.atualizar(); };
 
+  let indo = false;
   function adicionarNaCompra(pid, nome) {
-    const c = compraAberta(); if (!c) return;
+    const c = compraAberta(); if (!c || indo) return;
+    indo = true;
     const ex = pid && c.itens.find(i => i.produtoId === pid && !i.pego);
     const item = ex || { id: Math.random().toString(36).slice(2, 10), produtoId: pid, nome: pid ? null : nome, qtd: 1, preco: null, pego: false, promo: false };
     if (!ex) { c.itens.push(item); put('compras', c); }
     ultimaBusca = '';
-    go('#/compra?preco=' + item.id);
+    pedirPreco(item.id); voltarPara('#/compra');
   }
   inp.oninput = desenhar;
   el.querySelector('#scan').onclick = async () => { const cod = await lerCodigo(); if (cod) tratarCodigo(cod, naCompra ? 'compra' : 'lista', { adicionarNaCompra }); };

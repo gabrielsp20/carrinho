@@ -2,11 +2,11 @@
 import { loja, preco, imagensDe } from './arte.js';
 import { bloco, figura, selo } from './capa.js';
 import { S, put, del, delMany, putMany, info, temNuvem, exportarTudo, importarTudo, apagarTudo, sair } from './db.js';
-import { esc, brl, num, fmtD, fmtDL, today, norm, parseNum, uid, corOk, PALETA_MERCADOS, MESES, MESES_LONGO, baixarArquivo, rotuloTam, ymd, parseYmd } from './util.js';
-import { prod, merc, cat, catsOrdenadas, mercadosOrdenados, compraAberta, comprasFechadas, indiceMercados, variacao, precosDe, unitario, abaixoDoAlvo } from './logic.js';
+import { esc, brl, num, numCampo, fmtD, fmtDL, today, norm, parseNum, uid, corOk, PALETA_MERCADOS, MESES, MESES_LONGO, baixarArquivo, rotuloTam, ymd, parseYmd } from './util.js';
+import { prod, merc, cat, catsOrdenadas, mercadosOrdenados, compraAberta, comprasFechadas, indiceMercados, variacao, precosDe, unitario, abaixoDoAlvo, valorItem, totalItens, tamDe } from './logic.js';
 import { ICON, thumb, navBar, abrirSheet, fecharSheet, toast, confirmar, ponto, vazio, cabecalho } from './ui.js';
 
-const go = h => { location.hash = h; };
+import { go } from './nav.js';
 
 // ---------- Preços
 export function viewPrecos(el) {
@@ -19,7 +19,7 @@ export function viewPrecos(el) {
   ${cabecalho('Preços')}
   <main class="miolo">
     ${ind.lista.length >= 2 ? `<div class="claro cartao-c dois-l"><div><span>Mais barato</span><strong>${esc(m1.mercado.nome)}</strong></div><div>${outros.slice(0, 3).map(x => `<span>${esc(x.mercado.nome)}, <b>+${x.pct.toFixed(1).replace('.', ',')}%</b></span>`).join('')}</div></div>` : ''}
-    ${mexeu.length ? `<div class="grade2">${mexeu.map(({ p, v }) => `<a class="pc ${v.pct > 0 ? 'subiu' : 'caiu'}" href="#/produto/${esc(p.id)}"><strong>${selo(v.pct)}</strong><b>${esc(p.nome)}</b><small>${num2(v.last.preco)}<br>era ${num2(v.prev.preco)}</small>${figura(p)}${abaixoDoAlvo(p.id, v.last.preco) ? '<em>no alvo</em>' : ''}</a>`).join('')}</div>` : ''}
+    ${mexeu.length ? `<div class="grade2">${mexeu.map(({ p, v }) => `<a class="pc ${v.pct > 0 ? 'subiu' : 'caiu'}" href="#/produto/${esc(p.id)}"><strong>${selo(v.pct)}</strong><b>${esc(p.nome)}${v.tamMudou ? `<span class="tam">${esc(tamDe(v.prev, p))} → ${esc(tamDe(v.last, p))}</span>` : ''}</b><small>${num2(v.last.preco)}<br>era ${num2(v.prev.preco)}</small>${figura(p)}${abaixoDoAlvo(p.id, v.last.preco) ? '<em>no alvo</em>' : ''}</a>`).join('')}</div>` : ''}
     ${!linhas.length ? vazio('Nenhum preço ainda', 'Os preços aparecem aqui depois da primeira compra.') : !mexeu.length ? '<p class="nota">Na próxima compra, cada produto que mudar de preço aparece aqui em vermelho ou verde.</p>' : ''}
     ${resto.length ? `<h2 class="tit">${mexeu.length ? 'Sem mudança' : 'Último preço'}</h2><div class="grade">${resto.map(({ p, v }) => bloco(p, { href: '#/produto/' + esc(p.id), sub: brl(v.last.preco), selo: abaixoDoAlvo(p.id, v.last.preco) ? ICON.sino : '' })).join('')}</div>` : ''}
   </main>
@@ -30,7 +30,7 @@ const num2 = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumF
 // ---------- Compras
 export function viewCompras(el) {
   const fechadas = comprasFechadas();
-  const totalDe = c => c.total ?? c.itens.reduce((s, i) => s + (i.preco || 0) * (Number(i.qtd) || 1), 0);
+  const totalDe = c => c.total ?? totalItens(c.itens);
   const porMes = new Map();
   for (const c of fechadas) { const k = c.data.slice(0, 7); if (!porMes.has(k)) porMes.set(k, []); porMes.get(k).push(c); }
   const hoje = parseYmd(today()), meses = [];
@@ -40,9 +40,9 @@ export function viewCompras(el) {
   const foco = [...porMes.keys()][0], doMes = foco ? porMes.get(foco) : [], tot = doMes.reduce((s, c) => s + totalDe(c), 0);
   const antes = meses[meses.findIndex(m => m.k === foco) - 1], nomeMes = k => MESES_LONGO[Number(k.slice(5)) - 1];
   const setor = new Map();
-  for (const c of doMes) for (const i of c.itens) { const p = i.produtoId && prod(i.produtoId), k = p && cat(p.categoriaId); if (k && i.preco) setor.set(k, (setor.get(k) || 0) + i.preco * (Number(i.qtd) || 1)); }
+  for (const c of doMes) for (const i of c.itens) { const p = i.produtoId && prod(i.produtoId), k = p && cat(p.categoriaId); if (k && i.preco) setor.set(k, (setor.get(k) || 0) + valorItem(i)); }
   const maior = [...setor.entries()].sort((a, b) => b[1] - a[1])[0];
-  const cartao = c => { const caros = c.itens.slice().sort((a, b) => (b.preco || 0) * b.qtd - (a.preco || 0) * a.qtd), [, mm, d] = c.data.split('-');
+  const cartao = c => { const caros = c.itens.slice().sort((a, b) => valorItem(b) - valorItem(a)), [, mm, d] = c.data.split('-');
     return `<a class="compra-c" href="#/compra/${esc(c.id)}"><span class="cc-l"><b>${esc(merc(c.mercadoId)?.nome || 'Mercado apagado')}</b><strong>${brl(totalDe(c))}</strong></span><span class="cc-l"><small>${Number(d)} de ${MESES_LONGO[Number(mm) - 1].toLowerCase()}, ${c.itens.length} ${c.itens.length === 1 ? 'item' : 'itens'}</small></span><span class="cc-i">${imagensDe(caros.slice(0, 7), prod, cat).map(s => `<img src="${s}" alt="">`).join('')}</span></a>`; };
   el.innerHTML = `
   ${cabecalho('Compras')}
@@ -72,7 +72,7 @@ export function viewMais(el) {
       <button class="chip tracejado" data-c="novo">+ Nova</button></div></section>
     <section><h2 class="tit">Conta</h2><div class="col-p">
       ${nuvem ? `<div class="conta">${info.usuario?.foto ? `<img src="${esc(info.usuario.foto)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc((info.usuario?.nome || 'G')[0])}</span>`}<span class="row-txt"><b>${esc(info.usuario?.nome || 'Conta Google')}</b><small>${esc(info.usuario?.email || '')}</small></span></div>
-        <div class="status ok">${ICON.nuvem} <span>Salvo na nuvem</span></div>
+        <div class="status ${info.erro ? 'aviso' : 'ok'}">${ICON.nuvem} <span>${info.erro ? 'A última gravação não chegou à nuvem. Verifique a internet e abra o app de novo.' : info.pendentes.size ? 'Salvo no aparelho. Vai para a nuvem quando houver internet.' : 'Salvo na nuvem'}</span></div>
         <button class="btn contorno" id="sair">Sair da conta</button>`
       : `<div class="status aviso">${ICON.nuvem} <span>${temNuvem() ? 'Entre com Google para salvar na nuvem.' : 'Modo local: os dados ficam só neste aparelho até a conta online ser ligada.'}</span></div>`}
     </div></section>
@@ -82,7 +82,7 @@ export function viewMais(el) {
       <button class="lc-row" id="bkp">${ICON.nuvem}<span class="row-txt"><b>Backup completo</b><small>salvar ou restaurar um arquivo</small></span>${ICON.seta}</button>
     </div></section>
     <button class="btn perigo-txt" id="apagar">Apagar todos os dados</button>
-    <p class="mini centro">Carrinho, versão 4.3</p>
+    <p class="mini centro">Carrinho, versão 4.4</p>
   </main>
   ${navBar('mais')}`;
   el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => sheetMercado(b.dataset.m === 'novo' ? null : b.dataset.m, () => viewMais(el)));
@@ -152,7 +152,7 @@ function exportarCSV() {
   const regs = S.precos.slice().sort((a, b) => a.data.localeCompare(b.data));
   for (const r of regs) {
     const p = prod(r.produtoId); if (!p) continue;
-    linhas.push([fmtDL(r.data).replace(/(\d\d)\/(\d\d)\/(\d\d)/, '$1/$2/20$3'), merc(r.mercadoId)?.nome || '', p.nome, p.marca || '', p.granel ? 'granel (kg)' : num(r.tam ?? p.tam, 3) + ' ' + p.un, cat(p.categoriaId)?.nome || '', num(r.preco, 2), num(unitario(r, p), 2), r.promo ? 'sim' : '']);
+    linhas.push([fmtDL(r.data).replace(/(\d\d)\/(\d\d)\/(\d\d)/, '$1/$2/20$3'), merc(r.mercadoId)?.nome || '', p.nome, p.marca || '', p.granel ? 'granel (kg)' : numCampo(r.tam ?? p.tam) + ' ' + (r.un ?? p.un), cat(p.categoriaId)?.nome || '', numCampo(r.preco, 2), numCampo(unitario(r, p), 2), r.promo ? 'sim' : '']);
   }
   const csv = '\ufeff' + linhas.map(l => l.map(v => /[;"\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : v).join(';')).join('\r\n');
   baixarArquivo(`carrinho-precos-${today()}.csv`, csv, 'text/csv;charset=utf-8');
@@ -173,7 +173,7 @@ function sheetBackup() {
           const sub = await confirmar({ titulo: 'Restaurar backup?', texto: 'Substituir: apaga o que está no app e coloca o backup. Cancelar: não muda nada.', ok: 'Substituir' });
           if (!sub) return;
           await importarTudo(obj, true); toast('Backup restaurado');
-        } catch (err) { toast('Arquivo inválido: ' + err.message); }
+        } catch (err) { toast('Arquivo inválido: ' + (err instanceof SyntaxError ? 'não é um backup do Carrinho' : err.message)); }
       };
     }
   });
@@ -185,7 +185,7 @@ const COLS_IMP = { data: ['data', 'date', 'dia'], mercado: ['mercado', 'loja', '
 export function lerCSV(texto) {
   texto = texto.replace(/^\ufeff/, '');
   const prim = texto.split(/\r?\n/)[0] || '';
-  const sep = (prim.match(/;/g) || []).length >= (prim.match(/,/g) || []).length ? ';' : (prim.includes('\t') ? '\t' : ',');
+  const n = c => prim.split(c).length, sep = [';', '\t', ','].sort((a, b) => n(b) - n(a))[0];
   const linhas = []; let campo = '', linha = [], aspas = false;
   for (let i = 0; i < texto.length; i++) {
     const ch = texto[i];
@@ -199,7 +199,9 @@ export function lerCSV(texto) {
   return linhas.filter(l => l.some(c => c.trim()));
 }
 
-function dataCSV(s) {
+// Recusa datas que não existem (31/02, 99/99) e datas no futuro
+function dataCSV(s) { const d = lerData(s); return d && ymd(parseYmd(d)) === d && d <= today() ? d : null; }
+function lerData(s) {
   s = String(s || '').trim();
   let m = s.match(/^(\d{4})-(\d{2})-(\d{2})/); if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   m = s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})/); if (m) { const y = m[3].length === 2 ? '20' + m[3] : m[3]; return `${y}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}`; }
@@ -218,7 +220,7 @@ export function prepararImportacao(linhas) {
     const qtd = parseNum(l[col.qtd]) || 1;
     let preco = col.preco != null ? parseNum(l[col.preco]) : null;
     if (preco == null && col.total != null) { const t = parseNum(l[col.total]); if (t != null) preco = t / qtd; }
-    if (!data || !mercado || !produto || preco == null) continue;
+    if (!data || !mercado || !produto || !(preco > 0) || !(qtd > 0)) continue;
     regs.push({ data, mercado, produto, preco, qtd, marca: (l[col.marca] || '').trim(), emb: (l[col.emb] || '').trim(), categoria: (l[col.categoria] || '').trim() });
   }
   return { col, faltam, regs };
@@ -230,6 +232,9 @@ export async function aplicarImportacao(regs) {
   const chaveP = (nome, marca, tam, un) => norm(nome) + '|' + norm(marca) + '|' + (tam || '') + (un || '');
   const mapaP = new Map(S.produtos.map(p => [chaveP(p.nome, p.marca, p.tam, p.un), p]));
   const novosM = [], novosP = [], precos = [], compras = new Map();
+  // O mesmo preço, do mesmo produto, no mesmo dia e mercado: já foi importado antes
+  const chaveR = r => [r.produtoId, r.mercadoId, r.data, Number(r.preco).toFixed(2)].join('|'), jaTem = new Set(S.precos.map(chaveR));
+  let repetidos = 0;
   for (const r of regs) {
     let m = mapaM.get(norm(r.mercado));
     if (!m) { m = { id: uid(), nome: r.mercado, cor: PALETA_MERCADOS[(S.mercados.length + novosM.length) % PALETA_MERCADOS.length], criado: Date.now() }; mapaM.set(norm(r.mercado), m); novosM.push(m); }
@@ -243,18 +248,19 @@ export async function aplicarImportacao(regs) {
       p = { id: uid(), nome: r.produto, marca: r.marca, grupo: '', categoriaId: c ? c.id : (S.categorias.find(x => x.nome === 'Outros')?.id || null), un, tam, granel, codigo: '', foto: null, alvo: null, criado: Date.now() };
       mapaP.set(k, p); novosP.push(p);
     }
+    if (jaTem.has(chaveR({ produtoId: p.id, mercadoId: m.id, data: r.data, preco: r.preco }))) { repetidos++; continue; }
     const ck = r.data + '|' + m.id;
     if (!compras.has(ck)) compras.set(ck, { id: uid(), mercadoId: m.id, data: r.data, status: 'fechada', itens: [], importada: true, ts: Date.now() });
     const comp = compras.get(ck);
     comp.itens.push({ id: uid().slice(-8), produtoId: p.id, nome: null, qtd: r.qtd, preco: r.preco, pego: true, promo: false });
     precos.push({ id: uid(), produtoId: p.id, mercadoId: m.id, preco: r.preco, data: r.data, tam: p.granel ? 1 : p.tam, un: p.un, promo: false, compraId: comp.id, ts: Date.now() + precos.length });
   }
-  const cs = [...compras.values()]; cs.forEach(c => c.total = c.itens.reduce((s, i) => s + i.preco * i.qtd, 0));
+  const cs = [...compras.values()]; cs.forEach(c => c.total = totalItens(c.itens));
   if (novosM.length) await putMany('mercados', novosM);
   if (novosP.length) await putMany('produtos', novosP);
   await putMany('compras', cs);
   await putMany('precos', precos);
-  return { mercados: novosM.length, produtos: novosP.length, compras: cs.length, precos: precos.length };
+  return { mercados: novosM.length, produtos: novosP.length, compras: cs.length, precos: precos.length, repetidos };
 }
 
 function sheetImportar() {
@@ -279,7 +285,7 @@ function sheetImportar() {
         sh.querySelector('#ok').onclick = async () => {
           sh.querySelector('#ok').disabled = true; sh.querySelector('#ok').textContent = 'Importando…';
           const r = await aplicarImportacao(regs);
-          fecharSheet(); toast(`Importado: ${r.compras} compras, ${r.precos} preços, ${r.produtos} produtos novos`);
+          fecharSheet(); toast(`Importado: ${r.compras} compras, ${r.precos} preços, ${r.produtos} produtos novos${r.repetidos ? `. ${r.repetidos} já estavam no app` : ''}`);
         };
       };
     }

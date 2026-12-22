@@ -48,10 +48,10 @@ export async function identificarProduto(dataUrl, categorias) {
   let erro = null;
   for (const m of MODELOS) {
     try {
-      const gc = { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.2, maxOutputTokens: 400 };
+      const gc = { responseMimeType: 'application/json', responseSchema: schema, temperature: 0.2, maxOutputTokens: semPensar ? 400 : 2000 };
       // Sem "raciocínio" longo: é só ler a embalagem, e isso corta bastante o tempo
       if (semPensar) gc.thinkingConfig = { thinkingBudget: 0 };
-      const model = ai.getGenerativeModel(aiInst, { model: m, generationConfig: gc });
+      const model = ai.getGenerativeModel(aiInst, { model: m, generationConfig: gc }, { timeout: 40000 });
       const r = await model.generateContent([prompt, { inlineData: { data: b64, mimeType: 'image/jpeg' } }]);
       return JSON.parse(r.response.text());
     } catch (e) {
@@ -64,5 +64,6 @@ export async function identificarProduto(dataUrl, categorias) {
   if (/app.?check|attestation|recaptcha/i.test(msg)) throw new Error('O reconhecimento ainda não foi liberado no Firebase (App Check).');
   if (/quota|429|exhausted/i.test(msg)) throw new Error('Limite gratuito de uso da IA atingido por hoje. Tente mais tarde.');
   if (/network|fetch|offline/i.test(msg)) throw new Error('Sem internet agora. Cadastre na mão e tente depois.');
-  throw new Error('Não consegui identificar: ' + msg.slice(0, 120));
+  console.error('IA', erro);
+  throw new Error(/timeout|abort/i.test(msg) ? 'A IA demorou demais. Tente de novo ou preencha na mão.' : 'Não consegui identificar esse produto. Tente outra foto ou preencha na mão.');
 }

@@ -11,11 +11,16 @@ let pilha = [];
 const limpo = h => h.replace(/\?preco=.*/, '');
 export const telaAnterior = () => pilha.at(-2) || null;
 
+// A tela atual foi trocada por outra, ou voltamos várias de uma vez
+export const esquecerTela = () => { pilha.pop(); };
+export const recuarPilha = h => { const i = pilha.lastIndexOf(h); pilha = i >= 0 ? pilha.slice(0, i + 1) : []; };
+
 export function direcao(hash, nome) {
   hash = limpo(hash);
   const i = pilha.lastIndexOf(hash);
   let d;
-  if (i >= 0 && i === pilha.length - 2) { pilha.pop(); d = 'tras'; }
+  if (i >= 0 && i === pilha.length - 1) d = 'tras';
+  else if (i >= 0 && i === pilha.length - 2) { pilha.pop(); d = 'tras'; }
   else if (ABAS.has(nome)) { pilha = [hash]; d = 'aba'; }
   else { pilha.push(hash); d = 'frente'; }
   if (pilha.length > 30) pilha = pilha.slice(-30);
