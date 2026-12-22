@@ -1,5 +1,6 @@
 // Telas: Preços (subiu/caiu, mercado mais barato), Compras (histórico), Mais (mercados, categorias, conta, dados).
-import { loja, toldo, preco } from './arte.js';
+import { loja, preco } from './arte.js';
+import { corDe, figura, selo, fundo } from './capa.js';
 import { S, put, del, delMany, putMany, info, temNuvem, exportarTudo, importarTudo, apagarTudo, sair } from './db.js';
 import { esc, brl, num, fmtD, fmtDL, today, norm, parseNum, uid, corOk, PALETA_MERCADOS, MESES, MESES_LONGO, baixarArquivo, rotuloTam, ymd, parseYmd } from './util.js';
 import { prod, merc, cat, catsOrdenadas, mercadosOrdenados, compraAberta, comprasFechadas, indiceMercados, variacao, precosDe, unitario, abaixoDoAlvo } from './logic.js';
@@ -23,18 +24,21 @@ export function viewPrecos(el) {
   const abas = [['todos', 'Todos', linhas.length], ['sub', 'Subiram', sub.length], ['cai', 'Caíram', cai.length]];
   if (alvo.length) abas.push(['alvo', 'No alvo', alvo.length]);
   const mostrar = abaPrecos === 'sub' ? sub.slice().sort((a, b) => b.v.pct - a.v.pct) : abaPrecos === 'cai' ? cai.slice().sort((a, b) => a.v.pct - b.v.pct) : abaPrecos === 'alvo' ? alvo : linhas;
-  const max = Math.max(1, ...ind.lista.map(x => x.pct));
   const spark = s => { if (s.length < 2) return ''; const lo = Math.min(...s), hi = Math.max(...s), r = hi - lo || 1; return s.map((v, i) => (2 + i * (50 / (s.length - 1))).toFixed(1) + ',' + (23 - (v - lo) / r * 20).toFixed(1)).join(' '); };
 
+  const mexeram = linhas.filter(l => Math.abs(l.v.pct || 0) >= 1).sort((a, b) => Math.abs(b.v.pct) - Math.abs(a.v.pct));
+  const topo = abaPrecos === 'alvo' ? null : abaPrecos === 'todos' ? mexeram[0] : mostrar[0];
+  el.style.setProperty('--tom', abaPrecos === 'cai' ? '#14764A' : '#AE1A22');
   el.innerHTML = `
   <header class="band">
     <div class="band-l1"><h1>Preços</h1></div>
-    ${ind.lista.length >= 2 ? `<div class="rua">${ind.lista.map((x, i) => `<div class="fachada ${i ? '' : 'melhor'}">${toldo(x.mercado.cor)}<div><b>${esc(x.mercado.nome)}</b><strong>${i ? '+' + x.pct.toFixed(1).replace('.', ',') + '%' : 'mais barato'}</strong></div></div>`).join('')}</div>`
-    : `<p class="band-nota">Compre o mesmo produto em dois mercados para ver qual sai mais barato.</p>`}
+    ${linhas.length ? `<div class="seg abas">${abas.map(([k, t, n]) => `<button data-aba="${k}" class="${abaPrecos === k ? 'on' : ''}" ${n ? '' : 'disabled'}>${t}</button>`).join('')}</div>` : ''}
   </header>
   <div class="conteudo com-nav">
-    ${linhas.length ? `<div class="seg abas">${abas.map(([k, t, n]) => `<button data-aba="${k}" class="${abaPrecos === k ? 'on' : ''}">${t}<b>${n}</b></button>`).join('')}</div>
-      ${mostrar.map(({ p, v, serie }) => `<a class="row" href="#/produto/${esc(p.id)}">${thumb(p)}<span class="row-txt"><b>${esc(p.nome)}</b><small>${esc(merc(v.last.mercadoId)?.nome || '')}, ${fmtD(v.last.data)}</small></span>
+    ${linhas.length ? `${topo ? `<a class="top1" style="--c:${fundo(corDe(topo.p))}" href="#/produto/${esc(topo.p.id)}">${figura(topo.p)}<b>${selo(topo.v.pct)}</b><strong>${esc(topo.p.nome)}</strong><small>${brl(topo.v.last.preco)}, era ${num(topo.v.prev.preco, 2)}</small></a>` : ''}
+      ${ind.lista.length >= 2 && abaPrecos === 'todos' ? `<section class="ranking"><h2 class="sec-t">Mercado mais barato</h2>${ind.lista.map((x, i) => `<div class="lj">${loja(x.mercado.cor, 42)}<span>${esc(x.mercado.nome)}</span><b>${i ? '+' + x.pct.toFixed(1).replace('.', ',') + '%' : 'menor preço'}</b></div>`).join('')}</section><h2 class="sec-t">Todos os preços</h2>` : ''}
+      ${ind.lista.length < 2 && abaPrecos === 'todos' ? '<p class="band-nota">Compre o mesmo produto em dois mercados para ver qual sai mais barato.</p>' : ''}
+      ${mostrar.filter(l => l !== topo).map(({ p, v, serie }) => `<a class="row" href="#/produto/${esc(p.id)}">${thumb(p)}<span class="row-txt"><b>${esc(p.nome)}</b><small>${esc(merc(v.last.mercadoId)?.nome || '')}, ${fmtD(v.last.data)}</small></span>
         ${serie.length > 1 ? `<svg class="spark" viewBox="-3 -3 60 32" aria-hidden="true"><polyline pathLength="1" points="${spark(serie)}" class="${v.pct > 0.05 ? 'subiu' : v.pct < -0.05 ? 'caiu' : 'igual'}"/></svg>` : ''}
         <span class="row-dir">${preco(v.last.preco)}${v.pct != null ? chipPct(v.pct) : '<span class="pct novo">novo</span>'}</span></a>`).join('')}`
       : vazio('Sem histórico ainda', 'Depois de registrar o mesmo produto duas vezes no mesmo mercado, a variação aparece aqui.')}
@@ -46,7 +50,6 @@ export function viewPrecos(el) {
 // ---------- Compras
 export function viewCompras(el) {
   const fechadas = comprasFechadas();
-  const aberta = compraAberta();
   const totalDe = c => c.total ?? c.itens.reduce((s, i) => s + (i.preco || 0) * (Number(i.qtd) || 1), 0);
   const porMes = new Map();
   for (const c of fechadas) { const k = c.data.slice(0, 7); if (!porMes.has(k)) porMes.set(k, []); porMes.get(k).push(c); }
@@ -54,17 +57,23 @@ export function viewCompras(el) {
   const meses = [];
   for (let i = 5; i >= 0; i--) { const d = new Date(hoje.getFullYear(), hoje.getMonth() - i, 1); const k = ymd(d).slice(0, 7); meses.push({ k, nome: MESES[d.getMonth()], v: (porMes.get(k) || []).reduce((s, c) => s + totalDe(c), 0) }); }
   const max = Math.max(1, ...meses.map(m => m.v));
-  const atual = meses[5], anterior = meses[4];
-  const dif = atual.v - anterior.v;
+  // Em destaque, o mês mais recente que tem compra
+  const foco = [...porMes.keys()][0], doMes = foco ? porMes.get(foco) : [], totMes = doMes.reduce((s, c) => s + totalDe(c), 0);
+  const antes = meses[meses.findIndex(m => m.k === foco) - 1];
+  const gasto = new Map(), setor = new Map();
+  for (const c of doMes) for (const i of c.itens) { const p = i.produtoId && prod(i.produtoId); if (!p || !i.preco) continue; const v = i.preco * (Number(i.qtd) || 1); gasto.set(p, (gasto.get(p) || 0) + v); const k = cat(p.categoriaId); if (k) setor.set(k, (setor.get(k) || 0) + v); }
+  const top = [...gasto.entries()].sort((a, b) => b[1] - a[1]).slice(0, 5), maior = [...setor.entries()].sort((a, b) => b[1] - a[1])[0];
+  const nomeMes = k => MESES_LONGO[Number(k.slice(5)) - 1].toLowerCase();
+  const PODIO = ['#B31C25', '#D98324', '#1F7F50', '#A88F3C', '#2F7F86'];
   el.innerHTML = `
   <header class="band">
-    <div class="band-l1"><h1>Compras</h1></div>
-    <div><span class="band-sub2">${MESES_LONGO[hoje.getMonth()]}</span><strong class="kpi">${preco(atual.v)}</strong>
-    ${anterior.v ? `<span class="band-sub">${brl(Math.abs(dif))} ${dif <= 0 ? 'a menos' : 'a mais'} que ${MESES_LONGO[(hoje.getMonth() + 11) % 12].toLowerCase()}</span>` : ''}</div>
-    <div class="colunas">${meses.map((m, i) => `<div class="coluna"><small>${m.v ? Math.round(m.v) : ''}</small><i style="height:${26 + Math.round(m.v / max * 92)}px" class="${i === 5 ? 'atual' : ''}"><b>${m.nome}</b></i></div>`).join('')}</div>
+    <div class="band-l1"><h1>${foco ? `${doMes.length === 1 ? 'Sua compra' : 'Suas ' + doMes.length + ' compras'} de ${nomeMes(foco)}` : 'Compras'}</h1></div>
+    ${foco ? `<div><strong class="kpi">${preco(totMes)}</strong>${antes?.v ? `<span class="band-sub">${brl(Math.abs(totMes - antes.v))} ${totMes <= antes.v ? 'a menos' : 'a mais'} que ${nomeMes(antes.k)}</span>` : ''}</div>` : ''}
+    ${top.length > 2 ? `<div class="podio">${top.map(([p, v], i) => `<a href="#/produto/${esc(p.id)}" style="--c:${fundo(PODIO[i])};--i:${top.length - i};height:${Math.round(92 + v / top[0][1] * 130)}px">${figura(p)}<span>${esc(p.nome)}</span><b>${Math.round(v)}</b></a>`).join('')}</div>` : ''}
+    ${maior && totMes ? `<p class="frase">De cada R$&nbsp;100, R$&nbsp;${Math.round(maior[1] / totMes * 100)} foram em ${esc(maior[0].nome.toLowerCase())}.</p>` : ''}
+    ${meses.filter(m => m.v).length > 1 ? `<div class="colunas">${meses.map(m => `<div class="coluna"><small>${m.v ? Math.round(m.v) : ''}</small><i style="height:${26 + Math.round(m.v / max * 92)}px" class="${m.k === foco ? 'atual' : ''}"><b>${m.nome}</b></i></div>`).join('')}</div>` : ''}
   </header>
   <div class="conteudo com-nav">
-    ${aberta ? `<a class="row destaque-row" href="#/compra"><span class="row-txt"><b>Compra em andamento</b><small>${esc(merc(aberta.mercadoId)?.nome || '')}, ${fmtDL(aberta.data)}</small></span>${ICON.seta}</a>` : ''}
     ${fechadas.length ? [...porMes.entries()].map(([k, cs]) => { const [y, mm] = k.split('-'); return `<h2 class="sec-t entre"><span>${MESES_LONGO[Number(mm) - 1]} ${y}</span><span>${brl(cs.reduce((s, c) => s + totalDe(c), 0))}</span></h2>
       ${cs.map(c => { const m = merc(c.mercadoId); const [, , d] = c.data.split('-'); return `<a class="row" href="#/compra/${esc(c.id)}"><span class="dia"><b>${d}</b><small>${MESES[Number(mm) - 1]}</small></span><span class="row-txt"><b>${esc(m?.nome || 'Mercado apagado')}</b><small>${c.itens.length} ${c.itens.length === 1 ? 'item' : 'itens'}</small></span><span class="valor">${preco(totalDe(c))}</span></a>`; }).join('')}`; }).join('')
       : vazio('Nenhuma compra salva', 'Para lançar compras antigas, use Começar compra e escolha “Outra” data, ou importe uma planilha em Mais.')}
@@ -78,7 +87,7 @@ export function viewMais(el) {
   const qtdCompras = id => S.compras.filter(c => c.mercadoId === id && c.status !== 'aberta').length;
   const nuvem = info.modo === 'nuvem';
   el.innerHTML = `
-  <header class="band"><h1>Mais</h1></header>
+  ${topoSimples('Ajustes', '#/inicio')}
   <div class="pagina com-nav"><div class="pad col">
     <section><h2 class="sec-t">Mercados</h2><div class="lista-card">
       ${ms.map(m => `<button class="lc-row" data-m="${esc(m.id)}">${loja(m.cor, 40)}<span class="row-txt"><b>${esc(m.nome)}</b><small>${qtdCompras(m.id)} ${qtdCompras(m.id) === 1 ? 'compra' : 'compras'}</small></span>${ICON.seta}</button>`).join('')}
@@ -98,9 +107,9 @@ export function viewMais(el) {
       <button class="lc-row" id="bkp">${ICON.nuvem}<span class="row-txt"><b>Backup completo</b><small>salvar ou restaurar um arquivo</small></span>${ICON.seta}</button>
     </div></section>
     <button class="btn perigo-txt" id="apagar">Apagar todos os dados</button>
-    <p class="mini centro">Carrinho, versão 2.0</p>
+    <p class="mini centro">Carrinho, versão 3.0</p>
   </div></div>
-  ${navBar('mais')}`;
+  ${navBar('inicio')}`;
   el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => sheetMercado(b.dataset.m === 'novo' ? null : b.dataset.m, () => viewMais(el)));
   el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => sheetCategoria(b.dataset.c === 'novo' ? null : b.dataset.c));
   el.querySelector('#sair')?.addEventListener('click', async () => { if (await confirmar({ titulo: 'Sair da conta?', texto: 'Seus dados continuam salvos na nuvem.', ok: 'Sair' })) { await sair(); location.reload(); } });

@@ -2,42 +2,44 @@
 import { S, onChange, temNuvem, info, abrirLocal, iniciarNuvem, observarLogin, entrarGoogle, conectarUsuario, dadosLocais, limparLocal, putMany, garantirCategorias, COLS, pedirArmazenamentoPersistente, put } from './db.js';
 import { $, esc, comprimirImagem } from './util.js';
 import { sheetAberto, abrirSheet, fecharSheet, toast, thumb } from './ui.js';
+import { corDe } from './capa.js';
 import { buscarProdutos, maisComprados, prod } from './logic.js';
+import { viewInicio } from './views-inicio.js';
 import { viewLista, viewAdicionar } from './views-lista.js';
 import { viewCatalogo, viewProduto, viewProdutoForm } from './views-produto.js';
 import { viewNovaCompra, viewCompra, viewFinalizar, viewCompraDetalhe } from './views-compra.js';
 import { viewPrecos, viewCompras, viewMais } from './views-outros.js';
-import { carrinho } from './arte.js';
+import { carrinho, raios } from './arte.js';
 import { ilustracaoDe } from './ilustracoes.js';
 import { direcao, animarTela, animarMudanca } from './anim.js';
 
 const app = $('#app');
-const AO_VIVO = new Set(['lista', 'catalogo', 'precos', 'compras', 'mais', 'compra', 'produto', 'nova-compra']);
+const AO_VIVO = new Set(['inicio', 'lista', 'catalogo', 'precos', 'compras', 'mais', 'compra', 'produto', 'nova-compra']);
 let rotaAtual = '';
 
 function rota() {
-  const h = location.hash.replace(/^#\/?/, '') || 'lista';
+  const h = location.hash.replace(/^#\/?/, '') || 'inicio';
   const [caminho, query = ''] = h.split('?');
   const partes = caminho.split('/');
   return { nome: partes[0], arg: partes[1] ? decodeURIComponent(partes[1]) : null, qs: new URLSearchParams(query) };
 }
 
 // A barra de status do celular acompanha a cor da seção
-const COR_TELA = { lista: '#E69033', catalogo: '#0B4D2E', compra: '#0B4D2E', precos: '#AE1A22', compras: '#D3C287', mais: '#D5511F', produto: '#F3E6B0', login: '#E69033' };
+const COR_TELA = { lista: '#C97722', catalogo: '#0F4A2D', precos: '#AE1A22', compras: '#C2481B', login: '#C97722' };
 function corDaBarra(nome) {
-  const escuro = matchMedia('(prefers-color-scheme: dark)').matches;
-  $('meta[name=theme-color]').content = COR_TELA[nome] || (escuro ? '#14180F' : '#FFFDEB');
+  $('meta[name=theme-color]').content = COR_TELA[nome] || (nome ? getComputedStyle(app).getPropertyValue('--tom').trim() : '') || '#07130C';
 }
 
-function desenhar(manterRolagem = false) {
+function desenhar(manterRolagem = false, dir = null) {
   const r = rota();
   const sc = manterRolagem ? window.scrollY : null;
   app.className = 'app tela-' + (r.nome === 'compra' && r.arg ? 'detalhe' : r.nome === 'mercados' ? 'mais' : r.nome);
-  corDaBarra(r.nome === 'compra' && r.arg ? '' : r.nome);
+  app.style.removeProperty('--tom');
   switch (r.nome) {
+    case 'inicio': viewInicio(app); break;
     case 'lista': viewLista(app); break;
     case 'adicionar': viewAdicionar(app, r.arg || 'lista'); break;
-    case 'nova-compra': viewNovaCompra(app); break;
+    case 'nova-compra': viewNovaCompra(app, r.qs); break;
     case 'compra': r.arg ? viewCompraDetalhe(app, r.arg) : viewCompra(app, r.qs); break;
     case 'finalizar': viewFinalizar(app); break;
     case 'catalogo': viewCatalogo(app); break;
@@ -47,15 +49,27 @@ function desenhar(manterRolagem = false) {
     case 'compras': viewCompras(app); break;
     case 'mais': case 'mercados': viewMais(app); break;
     case 'compartilhado': receberCompartilhado(); break;
-    default: location.hash = '#/lista'; return;
+    default: location.hash = '#/inicio'; return;
   }
+  corDaBarra(r.nome === 'compra' && r.arg ? '' : r.nome);
   window.scrollTo(0, sc || 0);
   if (manterRolagem && location.hash === rotaAtual) animarMudanca(app);
-  else animarTela(app, direcao(location.hash, r.nome));
+  else { const d = direcao(location.hash, r.nome); animarTela(app, dir || d); }
   rotaAtual = location.hash;
 }
 
-window.addEventListener('hashchange', () => { if (sheetAberto()) fecharSheet(true); desenhar(); });
+// Ao abrir um produto, a capa tocada cresce até virar a capa grande da tela
+let capaTocada = null;
+document.addEventListener('click', e => { const a = e.target.closest('a[href^="#/produto/"]'); capaTocada = a && app.contains(a) ? a.querySelector('.capa') : null; }, true);
+window.addEventListener('hashchange', () => {
+  if (sheetAberto()) fecharSheet(true);
+  const c = capaTocada; capaTocada = null;
+  if (c && c.isConnected && rota().nome === 'produto' && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    app.querySelectorAll('.gcapa').forEach(x => { x.style.viewTransitionName = 'none'; });
+    c.style.viewTransitionName = 'capa';
+    document.startViewTransition(() => desenhar(false, 'capa'));
+  } else desenhar();
+});
 
 // Redesenha a tela atual quando os dados mudam (sem atrapalhar quem está digitando)
 onChange(() => {
@@ -109,7 +123,7 @@ function escolherProdutoParaFoto(foto) {
 function telaLogin(temLocal) {
   app.className = 'app tela-login'; corDaBarra('login');
   app.innerHTML = `<div class="login">
-    <div class="login-marca">${carrinho(DE_CAPA.map(n => ilustracaoDe(n)))}<h1>Carrinho</h1></div>
+    ${raios}<div class="login-marca">${carrinho(DE_CAPA.map(n => ilustracaoDe(n)))}<h1>Carrinho</h1></div>
     <div class="login-acao"><button class="btn verde big" id="entrar"><svg viewBox="-3 -3 30 30" width="28" height="28" aria-hidden="true"><circle cx="12" cy="12" r="15" fill="#fff"/><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.5z"/><path fill="#34A853" d="M12 23.5c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.4 1.1-3.9 1.1-3 0-5.5-2-6.4-4.8H1.8v3A11.5 11.5 0 0 0 12 23.5z"/><path fill="#FBBC05" d="M5.6 14.1a6.9 6.9 0 0 1 0-4.3v-3H1.8a11.5 11.5 0 0 0 0 10.3z"/><path fill="#EA4335" d="M12 4.6c1.7 0 3.2.6 4.4 1.7l3.3-3.3A11.5 11.5 0 0 0 1.8 6.8l3.8 3C6.5 6.9 9 4.6 12 4.6z"/></svg> Entrar com Google</button>
     <p>${temLocal ? 'Os dados que já estão neste aparelho vão para a sua conta.' : 'Seus dados ficam salvos na sua conta e aparecem em qualquer celular.'}</p></div>
   </div>`;
@@ -128,6 +142,7 @@ function tirarAbertura() {
 
 async function iniciar() {
   const t0 = Date.now();
+  if (location.hash === '#/lista') history.replaceState(null, '', '#/inicio');
   const minimo = matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 1500;
   const esperarAbertura = () => new Promise(r => setTimeout(r, Math.max(0, minimo - (Date.now() - t0))));
   pedirArmazenamentoPersistente();

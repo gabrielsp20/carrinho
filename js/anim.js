@@ -4,7 +4,7 @@ import { preco } from './arte.js';
 const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Ordem das telas para saber se o movimento é "para frente" ou "voltando"
-const ABAS = new Set(['lista', 'catalogo', 'precos', 'compras', 'mais']);
+const ABAS = new Set(['inicio', 'lista', 'catalogo', 'precos', 'compras']);
 let pilha = [];
 
 export function direcao(hash, nome) {
@@ -17,7 +17,7 @@ export function direcao(hash, nome) {
   return d;
 }
 
-const CASCATA = '.row, .prod, .mcard, .opcao, .lc-row, .cartao, .reg, .placa, .sec-t, .cupom, .tile, .fachada';
+const CASCATA = '.row, .prod, .mcard, .opcao, .lc-row, .cartao, .reg, .placa, .sec-t, .cupom, .tile, .disco, .merc, .bloco, .top1';
 
 // Chamada depois de desenhar uma tela nova (navegação)
 let tChegou;
@@ -27,7 +27,7 @@ export function animarTela(app, d) {
   if (calmo()) return;
   clearTimeout(tChegou);
   app.classList.add('chegou', 'd-' + d);
-  if (d !== 'tras') {
+  if (d !== 'tras' && d !== 'capa') {
     let i = 0;
     app.querySelectorAll(CASCATA).forEach(el => {
       if (el.closest('.nav, .sheet') || i > 16) return;

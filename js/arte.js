@@ -45,9 +45,7 @@ export function preco(v, sufixo = '') {
   const [r, c] = Math.abs(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).split(',');
   return `<span class="pz"><i>R$</i>${v < 0 ? '−' : ''}${r}<sup>,${c}</sup>${sufixo ? `<em>${esc(sufixo)}</em>` : ''}</span>`;
 }
-// Texto claro ou escuro, o que ler melhor em cima da cor
-export function sobre(cor) {
-  const h = corOk(cor).slice(1), l = [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(x => x <= .04 ? x / 12.92 : ((x + .055) / 1.055) ** 2.4);
-  return .2126 * l[0] + .7152 * l[1] + .0722 * l[2] > .22 ? TINTA : '#FFFBD6';
-}
-export const placa = (c, n) => `<h2 class="placa" style="--m:${corOk(c.cor)};color:${sobre(c.cor)}">${esc(c.nome)}${n ? `<span>${n}</span>` : ''}</h2>`;
+// Nome do corredor (categoria)
+export const placa = (c, n) => `<h2 class="placa">${esc(c.nome)}${n ? `<span>${n}</span>` : ''}</h2>`;
+// Fundo de quadrinho: raios girando devagar e retícula
+export const raios = '<div class="raios" aria-hidden="true"></div><div class="pontos" aria-hidden="true"></div>';

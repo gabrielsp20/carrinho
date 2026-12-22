@@ -41,10 +41,9 @@ export function viewLista(el) {
 
   el.innerHTML = `
   <header class="band">
-    <div class="band-l1"><h1>Minha lista</h1>${itens.length ? `<span class="band-data">${itens.length} ${itens.length > 1 ? 'itens' : 'item'}</span>` : ''}</div>
     <div class="cena ${itens.length ? '' : 'vazia'}">${carrinho(imagensDe(itens, prod, cat))}</div>
-    ${aberta ? `<a class="btn pri big" href="#/compra">Continuar no ${esc(merc(aberta.mercadoId)?.nome || 'mercado')}</a>`
-      : `<a class="btn pri big" href="#/nova-compra">Começar compra</a>`}
+    <div class="band-l1"><div><h1>Minha lista</h1><span class="band-sub">${itens.length ? `${itens.length} ${itens.length > 1 ? 'itens' : 'item'}` : 'Nada anotado ainda'}${aberta ? `, comprando no ${esc(merc(aberta.mercadoId)?.nome || 'mercado')}` : ''}</span></div>
+    <a class="play" href="${aberta ? '#/compra' : '#/nova-compra'}" aria-label="${aberta ? 'Continuar a compra' : 'Começar compra'}">${ICON.play}</a></div>
   </header>
   <div class="conteudo com-nav">
     ${itens.length ? grupos.map(g => `<section class="grupo">${placa(g.c, g.itens.length)}${g.itens.map(linha).join('')}</section>`).join('')

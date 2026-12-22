@@ -6,7 +6,7 @@ import { esc, brl, num, fmtD, fmtDL, today, parseNum, norm, rotuloTam, UNIDADES,
 import { prod, merc, cat, catsOrdenadas, mercadosOrdenados, precosDe, ultimosPorMercado, unitario, compraAberta, produtoPorCodigo, grupoDe, variacao , trocasDe, trocasPara, MOTIVOS_TROCA } from './logic.js';
 import { ICON, thumb, navBar, abrirSheet, fecharSheet, toast, confirmar, topoSimples, ponto, chipPct, vazio, teclado } from './ui.js';
 import { lerCodigo, buscarProdutoOnline, baixarImagem, buscarImagemPorNome } from './scan.js';
-import { ilustracaoDe } from './ilustracoes.js';
+import { capa, corDe, desenhoDe, fundo } from './capa.js';
 import { identificarProduto, aquecer } from './ia.js';
 
 const go = h => { location.hash = h; };
@@ -17,11 +17,11 @@ export function viewCatalogo(el) {
   const cats = catsOrdenadas().filter(c => S.produtos.some(p => p.categoriaId === c.id));
   el.innerHTML = `
   <header class="band">
-    <div class="band-l1"><h1>Catálogo</h1><span class="band-data">${S.produtos.length} produtos</span></div>
+    <div class="band-l1"><h1>Catálogo</h1><span class="band-data">${S.produtos.length} ${S.produtos.length === 1 ? 'produto' : 'produtos'}</span></div>
     <div class="busca-linha sem-pad"><label class="busca clara">${ICON.busca}<span class="sr">Buscar no catálogo</span><input id="q" placeholder="Buscar no catálogo" value="${esc(buscaCat)}" autocomplete="off"></label>
     <button class="ib creme" id="scan" aria-label="Buscar pelo código de barras">${ICON.codigo}</button></div>
   </header>
-  <div class="chips rolar" id="cats">
+  <div class="chips rolar" id="cats" hidden>
     <button class="chip ${filtroCat === 'todos' ? 'on' : ''}" data-c="todos">Todos</button>
     ${cats.map(c => `<button class="chip ${filtroCat === c.id ? 'on' : ''}" data-c="${esc(c.id)}">${esc(c.nome)}</button>`).join('')}
   </div>
@@ -35,15 +35,21 @@ export function viewCatalogo(el) {
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     if (!S.produtos.length) { grade.innerHTML = vazio('Nenhum produto ainda', 'Cadastre os produtos que você costuma comprar.', `<a class="btn verde" href="#/produto-form/novo">${ICON.mais1} Cadastrar produto</a>`); return; }
     if (!lista.length) { grade.innerHTML = `<p class="centro">Nenhum produto com esse nome.</p>`; return; }
-    const colunas = innerWidth >= 520 ? 4 : 3;
     const cel = p => { const m = ultimosPorMercado(p.id)[0];
-      return `<a class="prod" href="#/produto/${esc(p.id)}">${thumb(p, 'th-g')}<span class="beiral"><span class="etq">${m ? preco(m.rec.preco) : '<span class="sem">sem preço</span>'}<small>${esc(p.nome)}</small></span></span></a>`; };
-    const bloco = (c, ps) => `<section class="gondola">${placa(c, ps.length)}<div class="prateleiras">${ps.map(cel).join('')}${'<span class="prod" aria-hidden="true"><span class="th-g"></span><span class="beiral"></span></span>'.repeat((colunas - ps.length % colunas) % colunas)}</div></section>`;
-    const todas = catsOrdenadas(), sem = lista.filter(p => !cat(p.categoriaId));
-    grade.innerHTML = todas.map(c => [c, lista.filter(p => p.categoriaId === c.id)]).filter(([, ps]) => ps.length).map(([c, ps]) => bloco(c, ps)).join('') + (sem.length ? bloco({ nome: 'Sem categoria', cor: '#8C8C7A' }, sem) : '');
+      return `<a class="prod" href="#/produto/${esc(p.id)}">${capa(p)}<strong>${esc(p.nome)}</strong><small>${m ? brl(m.rec.preco) : 'sem preço'}</small></a>`; };
+    const bloco = (c, ps) => `<section>${placa(c, ps.length)}<div class="grade">${ps.map(cel).join('')}</div></section>`;
+    const inicio = !q && filtroCat === 'todos';
+    el.querySelector('#cats').hidden = inicio;
+    const sem = lista.filter(p => !cat(p.categoriaId));
+    // Entrada: um bloco por corredor. Com busca ou corredor escolhido, só as capas.
+    const blocos = !inicio || cats.length < 2 ? '' : `<div class="blocos">${cats.map((c, i) => { const ps = lista.filter(p => p.categoriaId === c.id), cara = ps.find(p => !p.foto) || ps[0];
+      return `<button class="bloco" style="--c:${fundo(c.cor)}" data-corredor="${esc(c.id)}"><span>${esc(c.nome)}</span><img src="${desenhoDe(cara)}" alt=""></button>`; }).join('')}</div>`;
+    grade.innerHTML = blocos + cats.map(c => [c, lista.filter(p => p.categoriaId === c.id)]).filter(([, ps]) => ps.length).map(([c, ps]) => bloco(c, ps)).join('') + (sem.length ? bloco({ nome: 'Sem categoria' }, sem) : '');
+    grade.querySelectorAll('[data-corredor]').forEach(b => b.onclick = () => escolher(b.dataset.corredor));
   };
   el.querySelector('#q').oninput = e => { buscaCat = e.target.value; desenhar(); };
-  el.querySelector('#cats').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; filtroCat = b.dataset.c; el.querySelectorAll('#cats .chip').forEach(x => x.classList.toggle('on', x === b)); desenhar(); };
+  const escolher = id => { filtroCat = id; el.querySelectorAll('#cats .chip').forEach(x => { x.classList.toggle('on', x.dataset.c === id); if (x.dataset.c === id) setTimeout(() => x.scrollIntoView({ inline: 'center', block: 'nearest' }), 0); }); desenhar(); scrollTo(0, 0); };
+  el.querySelector('#cats').onclick = e => { const b = e.target.closest('[data-c]'); if (b) escolher(b.dataset.c); };
   el.querySelector('#scan').onclick = async () => { const c = await lerCodigo(); if (c) tratarCodigo(c, 'catalogo'); };
   desenhar();
 }
@@ -78,23 +84,22 @@ export function viewProduto(el, id) {
   const mudou = !p.granel && tams.length > 1 ? `${num(tams[0], 3)} ${p.un} → ${num(tams[tams.length - 1], 3)} ${p.un}` : '';
   const naLista = S.lista.some(i => i.produtoId === id);
   const ub = unidadeBase(p.granel ? 'kg' : p.un);
+  const vizinhos = S.produtos.filter(o => o.id !== id && o.categoriaId === p.categoriaId).slice(0, 10);
+  el.style.setProperty('--tom', corDe(p));
   el.innerHTML = `
   <div class="pagina com-nav">
-    <div class="hero">
-      <a class="ib flut esq" href="#/catalogo" data-voltar aria-label="Voltar">${ICON.voltar}</a>
-      <a class="ib flut dir" href="#/produto-form/${esc(id)}" aria-label="Editar produto">${ICON.editar}</a>
-      ${p.foto ? `<img src="${esc(p.foto)}" alt="${esc(p.nome)}">` : `<img class="ilu-hero" src="${ilustracaoDe((p.grupo || p.nome) + ' ' + p.nome, c?.nome)}" alt="">`}
-    </div>
+    <div class="volta"><a class="bola" href="#/catalogo" data-voltar aria-label="Voltar">${ICON.voltar}</a><a class="bola" href="#/produto-form/${esc(id)}" aria-label="Editar produto">${ICON.editar}</a></div>
+    ${capa(p, 'gcapa')}
     <div class="pad col">
       <div class="col-p">
-        <h1 class="titulo">${esc(p.nome)}</h1>
-        <span class="sub">${esc([p.marca, rotuloTam(p)].filter(Boolean).join(', '))}</span>
+        <div class="pp"><h1 class="titulo">${esc(p.nome)}</h1>${porM.length ? `<strong>${brl(porM[0].rec.preco)}</strong>` : ''}</div>
+        <div class="pp-sub"><span>${esc([p.marca, rotuloTam(p)].filter(Boolean).join(', ') || c?.nome || '')}</span>${porM.length ? `<span>${esc(porM[0].mercado.nome)}</span>` : ''}</div>
         ${mudou ? `<span class="alerta-emb">Embalagem mudou: ${esc(mudou)}</span>` : ''}
         ${p.alvo ? `<span class="mini">${ICON.sino} Preço-alvo: ${brl(p.alvo)}</span>` : ''}
       </div>
       <div class="dois">
         <button class="btn pri" id="lista" ${naLista ? 'disabled' : ''}>${naLista ? 'Já está na lista' : 'Pôr na lista'}</button>
-        <button class="btn contorno" id="reg">Registrar preço</button>
+        <button class="btn vidro" id="reg">Registrar preço</button>
       </div>
       ${porM.length ? `<section><h2 class="sec-t">Onde está mais barato</h2>
         ${porM.map((x, i) => `<div class="mcard ${i === 0 && porM.length > 1 ? 'melhor' : ''}">${loja(x.mercado.cor, 36)}
@@ -114,6 +119,7 @@ export function viewProduto(el, id) {
       </section>` : ''}
       ${regs.length ? `<section><h2 class="sec-t">Registros</h2>${regs.slice().reverse().map(r => `<div class="reg">${loja(merc(r.mercadoId)?.cor, 26)}<span>${fmtDL(r.data)}, ${esc(merc(r.mercadoId)?.nome || 'Mercado apagado')}${r.promo ? ', <em class="tag">promoção</em>' : ''}${!p.granel && r.tam && r.tam !== p.tam ? ', ' + num(r.tam, 3) + ' ' + p.un : ''}</span>${preco(r.preco)}<button class="ib peq" data-rm="${esc(r.id)}" aria-label="Apagar registro">${ICON.lixo}</button></div>`).join('')}</section>` : ''}
     </div>
+    ${vizinhos.length ? `<section class="faixa"><h2>Do mesmo corredor</h2><div class="trilho">${vizinhos.map(o => `<a class="disco" href="#/produto/${esc(o.id)}">${capa(o)}<strong>${esc(o.nome)}</strong></a>`).join('')}</div></section>` : ''}
   </div>
   ${navBar('catalogo')}`;
 

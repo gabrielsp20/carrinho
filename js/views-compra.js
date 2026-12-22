@@ -1,8 +1,9 @@
 // Telas da compra: Nova compra, Modo mercado, registro do preço do item, Fechar compra e Detalhe/edição.
-import { carrinho, imagensDe, loja, toldo, preco as etq } from './arte.js';
+import { carrinho, imagensDe, loja, raios, preco as etq } from './arte.js';
+import { figura, corDe } from './capa.js';
 import { S, put, del, delMany } from './db.js';
 import { esc, brl, num, fmtD, fmtDL, today, addDays, parseNum, rotuloTam, uid, PALETA_MERCADOS, unidadeBase, precoUnit, daysBetween } from './util.js';
-import { prod, merc, mercadosOrdenados, compraAberta, estimativaMercado, ultimoEm, unitario, produtosDoGrupo, melhorRecente, cat, custoNoMercado, abaixoDoAlvo, precosDe, DIAS_RECENTE, deSempre, MOTIVOS_TROCA } from './logic.js';
+import { prod, merc, mercadosOrdenados, compraAberta, estimativaMercado, ultimoEm, unitario, produtosDoGrupo, melhorRecente, cat, custoNoMercado, abaixoDoAlvo, precosDe, DIAS_RECENTE, deSempre, MOTIVOS_TROCA, catsOrdenadas, categoriaDoItem } from './logic.js';
 import { ICON, thumb, thumbItem, abrirSheet, fecharSheet, toast, confirmar, topoSimples, ponto, chipPct, teclado, vazio } from './ui.js';
 import { lerCodigo } from './scan.js';
 import { tratarCodigo } from './views-produto.js';
@@ -13,24 +14,29 @@ const nomeIt = it => { const p = it.produtoId && prod(it.produtoId); return p ? 
 const linhaQtd = (it, p) => (p && p.granel ? num(it.qtd, 3) + ' kg' : num(it.qtd, 0) + ' un') + (it.preco != null ? ' × ' + brl(it.preco) : ', sem preço') + (it.promo ? ', promoção' : '') + (it.troca ? ', troca: ' + (MOTIVOS_TROCA[it.troca.motivo] || '').toLowerCase() : '');
 const valorIt = it => it.preco != null ? it.preco * (Number(it.qtd) || 1) : 0;
 
+// A compra segue a mesma ordem de corredores da lista
+const naOrdemDosCorredores = itens => { const o = catsOrdenadas().map(c => c.id), pos = i => { const k = o.indexOf(categoriaDoItem(i)); return k < 0 ? 999 : k; }; return itens.slice().sort((a, b) => pos(a) - pos(b) || (a.ts || 0) - (b.ts || 0)); };
+
 // ---------- Nova compra
 let ncEstado = null;
-export function viewNovaCompra(el) {
+export function viewNovaCompra(el, qs) {
   if (compraAberta()) { go('#/compra'); return; }
   const ms = mercadosOrdenados();
   const ultima = id => S.compras.filter(c => c.mercadoId === id && c.status !== 'aberta').map(c => c.data).sort().pop();
   if (!ncEstado) ncEstado = { mid: ms.slice().sort((a, b) => (ultima(b.id) || '').localeCompare(ultima(a.id) || ''))[0]?.id, dia: 'hoje', data: today(), inicio: S.lista.length ? 'lista' : 'vazio', criando: !ms.length };
+  if (qs?.get('m')) ncEstado.mid = qs.get('m');
+  if (qs?.get('novo')) { ncEstado.criando = true; setTimeout(() => el.querySelector('#nm')?.focus(), 60); }
   const st = ncEstado;
   const itens = S.lista;
   el.innerHTML = `
-  ${topoSimples('Nova compra', '#/lista')}
+  ${topoSimples('Nova compra', '#/inicio')}
   <div class="conteudo col">
     <section class="col-p"><h2 class="sec-t forte">Em qual mercado?</h2>
       ${ms.map(m => {
         const e = itens.length ? estimativaMercado(m.id, itens) : null;
         const u = ultima(m.id);
         const sub = e && e.cobertos ? `sua lista ≈ ${brl(e.total)}${e.cobertos < e.n ? `, com preço de ${e.cobertos} dos ${e.n} itens` : ''}` : (u ? 'última ida ' + fmtDL(u) : 'ainda sem compras');
-        return `<button class="opcao ${m.id === st.mid ? 'on' : ''}" data-m="${esc(m.id)}">${toldo(m.cor)}<span class="opcao-c"><span class="row-txt"><b>${esc(m.nome)}</b><small>${esc(sub)}</small></span><span class="radio">${ICON.check}</span></span></button>`;
+        return `<button class="opcao ${m.id === st.mid ? 'on' : ''}" data-m="${esc(m.id)}"><span class="opcao-c">${loja(m.cor, 46)}<span class="row-txt"><b>${esc(m.nome)}</b><small>${esc(sub)}</small></span><span class="radio">${ICON.check}</span></span></button>`;
       }).join('')}
       ${st.criando ? `<div class="cartao col borda">
         <label class="fld">Nome do mercado<input id="nm" placeholder="Ex.: Atacadão do bairro"></label>
@@ -64,7 +70,7 @@ export function viewNovaCompra(el) {
   el.querySelector('#entrar').onclick = () => {
     if (!st.mid) return;
     const data = st.dia === 'outra' ? (el.querySelector('#dt')?.value || st.data) : st.data;
-    const itensC = st.inicio === 'lista' ? S.lista.map(i => ({ id: novoId(), listaId: i.id, produtoId: i.produtoId || null, nome: i.produtoId ? null : i.nome, categoriaId: i.categoriaId || null, qtd: i.qtd || 1, preco: null, pego: false, promo: false })) : [];
+    const itensC = st.inicio === 'lista' ? naOrdemDosCorredores(S.lista).map(i => ({ id: novoId(), listaId: i.id, produtoId: i.produtoId || null, nome: i.produtoId ? null : i.nome, categoriaId: i.categoriaId || null, qtd: i.qtd || 1, preco: null, pego: false, promo: false })) : [];
     put('compras', { mercadoId: st.mid, data, status: 'aberta', itens: itensC, ts: Date.now() });
     ncEstado = null;
     go('#/compra');
@@ -72,7 +78,7 @@ export function viewNovaCompra(el) {
 }
 
 // ---------- Modo mercado
-export function viewCompra(el, qs) {
+function listaDaCompra(el, qs) {
   const c = compraAberta();
   if (!c) { go('#/lista'); return; }
   const m = merc(c.mercadoId);
@@ -99,7 +105,7 @@ export function viewCompra(el, qs) {
 
   el.innerHTML = `
   <header class="band">
-    <div class="band-l1"><button class="pill" id="sair">Sair</button><span class="band-m">${loja(m?.cor)}${esc(m?.nome || '')}, ${fmtD(c.data)}</span></div>
+    <div class="band-l1"><button class="pill" id="sair">Sair</button><span class="band-m">${loja(m?.cor)}${esc(m?.nome || '')}</span><button class="pill" id="umaum">Um a um</button></div>
     <div class="no-carro"><div><strong class="kpi">${etq(total)}</strong><span class="band-sub2">${pegos.length} de ${c.itens.length} no carrinho</span></div>${carrinho(imagensDe(pegos, prod, cat))}</div>
     <div class="barra"><i style="width:${pct}%"></i></div>
   </header>
@@ -112,29 +118,109 @@ export function viewCompra(el, qs) {
   <div class="rodape"><a class="btn pri big entre" href="#/finalizar"><span>Finalizar compra</span><span>${brl(total)}</span></a></div>`;
 
   el.querySelectorAll('[data-it]').forEach(b => b.onclick = () => abrirItem(b.dataset.it));
-  el.querySelector('#scan').onclick = async () => {
-    const cod = await lerCodigo(); if (!cod) return;
-    tratarCodigo(cod, 'compra', { adicionarNaCompra: (pid, nome) => {
-      const cc = compraAberta();
-      const ex = pid && cc.itens.find(i => i.produtoId === pid && !i.pego);
-      if (ex) { abrirItem(ex.id); return; }
-      const it = { id: novoId(), produtoId: pid, nome, qtd: 1, preco: null, pego: false, promo: false };
-      cc.itens.push(it); put('compras', cc); abrirItem(it.id);
-    } });
-  };
+  el.querySelector('#scan').onclick = lerNaCompra;
+  el.querySelector('#umaum').onclick = () => { modoCompra('um'); viewCompra(el, new URLSearchParams()); };
   el.querySelector('#sair').onclick = () => abrirSheet(`<h2>Sair da compra</h2>
     <button class="btn verde big" data-a="depois">Continuar depois</button>
     <button class="btn perigo-txt" data-a="cancelar">${ICON.lixo} Cancelar esta compra</button>`, {
     onMount(sh) {
-      sh.querySelector('[data-a=depois]').onclick = () => { fecharSheet(); setTimeout(() => go('#/lista'), 50); };
+      sh.querySelector('[data-a=depois]').onclick = () => { fecharSheet(); setTimeout(() => go('#/inicio'), 50); };
       sh.querySelector('[data-a=cancelar]').onclick = async () => {
         fecharSheet();
         if (await confirmar({ titulo: 'Cancelar a compra?', texto: 'Os preços digitados nela serão descartados. Sua lista continua igual.', ok: 'Cancelar compra', perigo: true })) { del('compras', c.id); go('#/lista'); }
       };
     }
   });
+}
+
+async function lerNaCompra() {
+  const cod = await lerCodigo(); if (!cod) return;
+  tratarCodigo(cod, 'compra', { adicionarNaCompra: (pid, nome) => {
+    const cc = compraAberta();
+    const ex = pid && cc.itens.find(i => i.produtoId === pid && !i.pego);
+    if (ex) { abrirItem(ex.id); return; }
+    const it = { id: novoId(), produtoId: pid, nome, qtd: 1, preco: null, pego: false, promo: false };
+    cc.itens.push(it); put('compras', cc); abrirItem(it.id);
+  } });
+}
+
+// ---------- Compra em tela cheia: um item por vez, ou a lista toda
+let itemAtual = null, ultimoMostrado = null, voando = false;
+function modoCompra(v) { try { if (v) localStorage.setItem('modoCompra', v); return localStorage.getItem('modoCompra') || 'um'; } catch { return v || 'um'; } }
+const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+export function viewCompra(el, qs) {
+  const c = compraAberta();
+  if (!c) { go('#/inicio'); return; }
+  const lista = modoCompra() === 'lista';
+  el.classList.toggle('um-a-um', !lista);
+  if (lista) listaDaCompra(el, qs); else umAUm(el, c);
   const abrir = qs.get('preco');
-  if (abrir) { history.replaceState(null, '', '#/compra'); setTimeout(() => abrirItem(abrir), 60); }
+  if (abrir) { itemAtual = abrir; history.replaceState(null, '', '#/compra'); setTimeout(() => abrirItem(abrir), 60); }
+}
+
+function umAUm(el, c) {
+  const m = merc(c.mercadoId), pegos = c.itens.filter(i => i.pego), falta = c.itens.filter(i => !i.pego);
+  // Mantém o item que estava na tela; se ele já foi pego, passa ao seguinte da lista
+  let it = falta.find(i => i.id === itemAtual);
+  if (!it && falta.length) { const de = c.itens.findIndex(i => i.id === itemAtual); it = c.itens.slice(de + 1).find(i => !i.pego) || falta[0]; }
+  itemAtual = it ? it.id : null;
+  const p = it && it.produtoId && prod(it.produtoId), ver = p || (it && { nome: it.nome, categoriaId: it.categoriaId });
+  const ant = p && anteriorAqui(p.id, c), valor = it && (it.preco ?? ant?.preco ?? null);
+  const total = pegos.reduce((s, i) => s + valorIt(i), 0), n = c.itens.length;
+  const qtd = it && (p && p.granel ? num(it.qtd, 3) + ' kg' : num(it.qtd, 0));
+  const tudo = n > 0 && !it;
+  el.style.setProperty('--tom', it ? corDe(ver) : '#17804A');
+  el.innerHTML = `<div class="tocar">
+    <header class="tt"><a class="bola" href="#/inicio" aria-label="Minimizar a compra">${ICON.baixar}</a><span class="band-m">${loja(m?.cor)}<b>${esc(m?.nome || '')}</b></span><button class="bola" id="verlista" aria-label="Ver a lista toda">${ICON.lista}</button></header>
+    <div class="palco" id="palco">${raios}<div class="obj ${it ? '' : 'cesto'}" id="fig">${it ? figura(ver) : carrinho(imagensDe(pegos, prod, cat))}</div></div>
+    <div class="td"><div><h1>${it ? esc(nomeIt(it)) : tudo ? 'Tudo no carrinho' : 'Vá pegando'}</h1><p>${it ? 'Levar ' + qtd + (p ? (p.marca ? ', ' + esc(p.marca) : '') : ', qualquer marca') : tudo ? 'Confira o total e feche a compra' : 'Leia o código ou busque pelo nome'}</p></div>
+      ${it ? `<button class="td-p" id="preco" aria-label="Digitar preço e quantidade">${valor != null ? `<b>${brl(valor)}</b><small>${ant ? 'de ' + fmtD(ant.data) : 'mudar'}</small>` : '<b>Digitar</b><small>o preço</small>'}</button>` : ''}</div>
+    <div class="pr"><div class="barra"><i style="width:${n ? Math.round(pegos.length / n * 100) : 0}%"></i></div><div><span>${pegos.length} de ${n}</span><span>${falta.length ? (falta.length === 1 ? 'falta 1' : 'faltam ' + falta.length) : ''}</span></div></div>
+    <div class="ct">${it ? `<button class="bola" id="ant" aria-label="Item anterior" ${falta.length > 1 ? '' : 'disabled'}><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M19 5v14l-11-7zM5 5h2.500v14H5z"/></svg></button>
+      <button class="pega" id="pega" aria-label="Pôr no carrinho">${ICON.check}</button>
+      <button class="bola" id="prox" aria-label="Próximo item" ${falta.length > 1 ? '' : 'disabled'}><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M5 5v14l11-7zM16.500 5H19v14h-2.500z"/></svg></button>`
+      : tudo ? '<a class="btn pri big" href="#/finalizar">Fechar compra</a>' : ''}</div>
+    <div class="fundo"><span id="cesto">${carrinho(imagensDe(pegos, prod, cat))}</span><div><span>no carrinho</span><strong class="kpi">${etq(total)}</strong></div></div>
+    <div class="tres tocar-a"><button class="btn vidro" id="scan">${ICON.codigo}Ler código</button><a class="btn vidro" href="#/adicionar/compra">${ICON.busca}Buscar</a><a class="btn vidro" href="#/finalizar">${ICON.compras}Fechar</a></div>
+  </div>`;
+
+  const fig = el.querySelector('#fig');
+  if (it && it.id !== ultimoMostrado && ultimoMostrado && !calmo()) fig.classList.add('vem');
+  ultimoMostrado = itemAtual;
+  el.querySelector('#scan').onclick = lerNaCompra;
+  el.querySelector('#verlista').onclick = () => { modoCompra('lista'); scrollTo(0, 0); viewCompra(el, new URLSearchParams()); };
+  if (!it) return;
+  const passar = d => { if (falta.length < 2 || voando) return; const i = falta.indexOf(it); itemAtual = falta[(i + d + falta.length) % falta.length].id; umAUm(el, c); };
+  el.querySelector('#ant').onclick = () => passar(-1);
+  el.querySelector('#prox').onclick = () => passar(1);
+  el.querySelector('#preco').onclick = () => abrirItem(it.id);
+  let x0 = null; const palco = el.querySelector('#palco');
+  palco.onpointerdown = e => { x0 = e.clientX; palco.setPointerCapture(e.pointerId); };
+  palco.onpointerup = e => { const d = e.clientX - x0; if (x0 != null && Math.abs(d) > 50) passar(d < 0 ? 1 : -1); x0 = null; };
+  palco.onpointercancel = () => { x0 = null; };
+  el.querySelector('#pega').onclick = async () => {
+    if (voando) return;
+    // Sem preço conhecido, marca a escolher ou marca trocada: passa pela folha de preço
+    if (!p || valor == null || (!it.troca && deSempre(p))) { abrirItem(it.id); return; }
+    voando = true;
+    try { await voar(el, fig); } finally { voando = false; }
+    it.preco = valor; it.pego = true;
+    put('compras', c);
+  };
+}
+
+// O produto salta para dentro do carrinho
+async function voar(el, fig) {
+  navigator.vibrate?.(25);
+  const img = fig.querySelector('img'), alvo = el.querySelector('#cesto');
+  if (calmo() || !img || !alvo) return;
+  const o = img.getBoundingClientRect(), a = alvo.getBoundingClientRect(), v = img.cloneNode();
+  v.className += ' voa'; v.style.cssText = `left:${o.left}px;top:${o.top}px;width:${o.width}px`;
+  document.body.append(v); fig.innerHTML = '';
+  const dx = a.left + a.width * .42 - (o.left + o.width / 2), dy = a.top + a.height * .3 - (o.top + o.height / 2);
+  await v.animate([{ transform: 'none' }, { transform: `translate(${dx * .25}px,${-o.height * .22}px) scale(.92) rotate(-10deg)`, offset: .32, easing: 'cubic-bezier(.5,0,.9,.6)' }, { transform: `translate(${dx}px,${dy}px) scale(.16) rotate(-60deg)` }], { duration: 560, easing: 'ease-out' }).finished.catch(() => { });
+  v.remove();
 }
 
 // Registro mais recente daquele produto naquele mercado antes desta compra
