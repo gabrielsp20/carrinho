@@ -7,7 +7,12 @@ const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 const ABAS = new Set(['lista', 'catalogo', 'precos', 'compras', 'mais']);
 let pilha = [];
 
+// Tela de onde você veio (sem o pedido de abrir um preço, que só vale uma vez)
+const limpo = h => h.replace(/\?preco=.*/, '');
+export const telaAnterior = () => pilha.at(-2) || null;
+
 export function direcao(hash, nome) {
+  hash = limpo(hash);
   const i = pilha.lastIndexOf(hash);
   let d;
   if (i >= 0 && i === pilha.length - 2) { pilha.pop(); d = 'tras'; }

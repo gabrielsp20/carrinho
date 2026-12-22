@@ -10,7 +10,7 @@ import { viewNovaCompra, viewCompra, viewFinalizar, viewCompraDetalhe } from './
 import { viewPrecos, viewCompras, viewMais } from './views-outros.js';
 import { carrinho } from './arte.js';
 import { ilustracaoDe } from './ilustracoes.js';
-import { direcao, animarTela, animarMudanca } from './anim.js';
+import { direcao, telaAnterior, animarTela, animarMudanca } from './anim.js';
 import { deslizarMenu } from './motion.js';
 
 const app = $('#app');
@@ -29,9 +29,15 @@ function corDaBarra(nome) {
   $('meta[name=theme-color]').content = (nome === 'produto' && getComputedStyle(app).getPropertyValue('--tom').trim()) || '#0B4D2E';
 }
 
+// Onde cada tela estava rolada quando você saiu dela: ao voltar, ela abre no mesmo ponto
+const posicao = new Map();
+try { history.scrollRestoration = 'manual'; } catch { }
+
 function desenhar(manterRolagem = false, dir = null) {
   const r = rota();
-  const sc = manterRolagem ? window.scrollY : null;
+  const mesma = manterRolagem && location.hash === rotaAtual;
+  const d = mesma ? null : direcao(location.hash, r.nome);
+  const sc = manterRolagem ? window.scrollY : d === 'tras' ? posicao.get(location.hash) : 0;
   app.className = 'app tela-' + (r.nome === 'compra' && r.arg ? 'detalhe' : r.nome === 'mercados' ? 'mais' : r.nome);
   app.style.removeProperty('--tom');
   switch (r.nome) {
@@ -51,8 +57,7 @@ function desenhar(manterRolagem = false, dir = null) {
   }
   corDaBarra(r.nome === 'compra' && r.arg ? '' : r.nome);
   window.scrollTo(0, sc || 0);
-  if (manterRolagem && location.hash === rotaAtual) animarMudanca(app);
-  else { const d = direcao(location.hash, r.nome); animarTela(app, dir || d); }
+  if (mesma) animarMudanca(app); else animarTela(app, dir || d);
   deslizarMenu(app);
   rotaAtual = location.hash;
 }
@@ -62,12 +67,35 @@ let capaTocada = null;
 document.addEventListener('click', e => { const a = e.target.closest('a[href^="#/produto/"]'); capaTocada = a && app.contains(a) ? a.querySelector('img') : null; }, true);
 window.addEventListener('hashchange', () => {
   if (sheetAberto()) fecharSheet(true);
+  if (rotaAtual) posicao.set(rotaAtual, window.scrollY);
   const c = capaTocada; capaTocada = null;
-  if (c && c.isConnected && rota().nome === 'produto' && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+  const r = rota(), transita = document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const saiu = /^#\/produto\/([^?]+)/.exec(rotaAtual || '');
+  // Voltando de um produto: a imagem grande encolhe até o bloco dele, que está no mesmo lugar de antes
+  if (transita && saiu && r.nome !== 'produto' && r.nome !== 'produto-form' && telaAnterior() === location.hash) {
+    let img = null;
+    const t = document.startViewTransition(() => {
+      desenhar(false, 'capa');
+      img = app.querySelector(`a[href="#/produto/${CSS.escape(saiu[1])}"] img`);
+      const q = img?.getBoundingClientRect();
+      if (q && q.bottom > 0 && q.top < innerHeight) img.style.viewTransitionName = 'capa'; else img = null;
+    });
+    t.finished.catch(() => { }).then(() => { if (img) img.style.viewTransitionName = ''; });
+    return;
+  }
+  if (c && c.isConnected && r.nome === 'produto' && transita) {
     app.querySelectorAll('.gimg').forEach(x => { x.style.viewTransitionName = 'none'; });
     c.style.viewTransitionName = 'capa';
     document.startViewTransition(() => desenhar(false, 'capa'));
   } else desenhar();
+});
+
+// Seta de voltar: leva à tela de onde você veio, não a um lugar fixo
+document.addEventListener('click', e => {
+  const a = e.target.closest('a[data-voltar]'), antes = telaAnterior(); if (!a || !antes) return;
+  e.preventDefault();
+  const nav = window.navigation, ant = nav?.currentEntry && nav.entries()[nav.currentEntry.index - 1];
+  if (ant && new URL(ant.url).hash === antes) history.back(); else location.hash = antes;
 });
 
 // Redesenha a tela atual quando os dados mudam (sem atrapalhar quem está digitando)

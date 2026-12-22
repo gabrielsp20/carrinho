@@ -38,6 +38,7 @@ export function viewCatalogo(el) {
   el.querySelector('#cats')?.addEventListener('click', e => { const b = e.target.closest('[data-c]'); if (!b) return; filtroCat = b.dataset.c; el.querySelectorAll('#cats .chip').forEach(x => x.classList.toggle('on', x === b)); desenhar(); });
   el.querySelector('#scan').onclick = async () => { const c = await lerCodigo(); if (c) tratarCodigo(c, 'catalogo'); };
   desenhar();
+  const chips = el.querySelector('#cats'), ligado = chips?.querySelector('.on'); if (ligado) chips.scrollLeft = ligado.offsetLeft - (chips.clientWidth - ligado.offsetWidth) / 2;
 }
 
 // ---------- Código lido: acha o produto ou começa um cadastro
