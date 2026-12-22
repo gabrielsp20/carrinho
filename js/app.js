@@ -11,6 +11,7 @@ import { viewPrecos, viewCompras, viewMais } from './views-outros.js';
 import { carrinho } from './arte.js';
 import { ilustracaoDe } from './ilustracoes.js';
 import { direcao, animarTela, animarMudanca } from './anim.js';
+import { deslizarMenu } from './motion.js';
 
 const app = $('#app');
 const AO_VIVO = new Set(['lista', 'catalogo', 'precos', 'compras', 'mais', 'compra', 'produto', 'nova-compra']);
@@ -52,6 +53,7 @@ function desenhar(manterRolagem = false, dir = null) {
   window.scrollTo(0, sc || 0);
   if (manterRolagem && location.hash === rotaAtual) animarMudanca(app);
   else { const d = direcao(location.hash, r.nome); animarTela(app, dir || d); }
+  deslizarMenu(app);
   rotaAtual = location.hash;
 }
 
@@ -134,7 +136,7 @@ export const DE_CAPA = ['Café', 'Tomate', 'Arroz', 'Banana', 'Leite', 'Alface',
 // ---------- Início
 function tirarAbertura() {
   const s = $('#abertura'); if (!s) return;
-  s.classList.add('sai'); setTimeout(() => s.remove(), 450);
+  s.classList.add('sai'); setTimeout(() => s.remove(), 420);
 }
 
 // Versão nova: procura ao abrir e ao voltar para o app, e recarrega sozinho quando não atrapalha
@@ -158,7 +160,7 @@ function manterAtualizado() {
 async function iniciar() {
   const t0 = Date.now();
   if (location.hash === '#/inicio') history.replaceState(null, '', '#/lista');
-  const minimo = matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 1500;
+  const minimo = matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 1750;
   const esperarAbertura = () => new Promise(r => setTimeout(r, Math.max(0, minimo - (Date.now() - t0))));
   pedirArmazenamentoPersistente();
 

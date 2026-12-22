@@ -1,6 +1,7 @@
 // Telas da compra: Nova compra, Modo mercado, registro do preço do item, Fechar compra e Detalhe/edição.
 import { carrinho, imagensDe, loja, preco as etq } from './arte.js';
 import { bloco, blocoMais, selo } from './capa.js';
+import { voar, festejar, continuarFesta, sairRolando } from './motion.js';
 import { apagarComDesfazer } from './desfazer.js';
 import { ordemCorredor, qtdTxt } from './views-lista.js';
 import { S, put, del, delMany } from './db.js';
@@ -90,22 +91,13 @@ export function viewCompra(el, qs) {
   ${barraClara(`${pegos.length} de ${n} ${n === 1 ? 'item' : 'itens'}`, brl(total), pegos.length ? '<a class="btn pri" href="#/finalizar">Fechar compra</a>' : '<span class="btn pri" aria-disabled="true">Fechar compra</span>', true)}`;
   el.querySelectorAll('[data-it]').forEach(b => b.onclick = () => abrirItem(b.dataset.it));
   el.querySelector('#scan').onclick = lerNaCompra;
+  continuarFesta(el.querySelector('#cesto svg'));
+  el.querySelector('.barra-c a[href="#/finalizar"]')?.addEventListener('click', async e => { e.preventDefault(); if (e.currentTarget.dataset.indo) return; e.currentTarget.dataset.indo = 1; await sairRolando(el.querySelector('#cesto svg')); go('#/finalizar'); });
   el.querySelector('#cancelar').onclick = async () => { if (await confirmar({ titulo: 'Cancelar a compra?', texto: 'Os preços digitados nela serão descartados. Sua lista continua igual.', ok: 'Cancelar compra', perigo: true })) { del('compras', c.id); go('#/lista'); } };
   const abrir = qs.get('preco');
   if (abrir) { history.replaceState(null, '', '#/compra'); setTimeout(() => abrirItem(abrir), 60); }
 }
 const num2 = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
-// O produto salta do bloco para dentro do carrinho
-function voar(id) {
-  const img = document.querySelector(`[data-it="${CSS.escape(id)}"] img`), alvo = document.querySelector('#cesto svg');
-  if (!img || !alvo || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-  navigator.vibrate?.(25);
-  const o = img.getBoundingClientRect(), a = alvo.getBoundingClientRect(), v = img.cloneNode();
-  v.className += ' voa'; v.style.cssText = `left:${o.left}px;top:${o.top}px;width:${o.width}px;height:${o.height}px`; document.body.append(v);
-  const dx = a.left + a.width * .42 - (o.left + o.width / 2), dy = Math.max(a.top, -60) + a.height * .3 - (o.top + o.height / 2);
-  v.animate([{ transform: 'none' }, { transform: 'scale(1.5) rotate(-8deg)', offset: .28, easing: 'cubic-bezier(.5,0,.8,.7)' }, { transform: `translate(${dx}px,${dy}px) scale(.5) rotate(-40deg)`, opacity: 1, offset: .95 }, { transform: `translate(${dx}px,${dy}px) scale(.4)`, opacity: 0 }], { duration: 620, easing: 'ease-out' }).finished.catch(() => { }).then(() => v.remove());
-}
 
 async function lerNaCompra() {
   const cod = await lerCodigo(); if (!cod) return;
@@ -221,14 +213,18 @@ function sheetPreco(c, it) {
         it.preco = comPreco ? preco : null;
         if (p && tam && tam != p.tam) { it.tam = tam; put('produtos', { ...p, tam }); toast('Embalagem de ' + p.nome + ' atualizada'); }
         const sempre = !it.troca && deSempre(p);
-        fecharSheet(); if (!eraPego) voar(it.id); put('compras', c);
-        const avisar = () => {
-          if (comPreco && p && ant && !promo) {
-            const v = (precoUnit(preco, tam, p.un) - unitario(ant, p)) / unitario(ant, p) * 100;
-            if (Math.abs(v) >= 1) toast(`${p.nome} ${v > 0 ? 'subiu' : 'caiu'} ${Math.abs(v).toFixed(0)}% desde ${fmtD(ant.data)}`, v > 0 ? 'subiu' : 'caiu');
+        const v = comPreco && p && ant && !promo ? (precoUnit(preco, tam, p.un) - unitario(ant, p)) / unitario(ant, p) * 100 : 0, mudou = Math.abs(v) >= 1;
+        fecharSheet();
+        const voou = !eraPego && voar(document.querySelector(`[data-it="${CSS.escape(it.id)}"] img`), document.querySelector('#cesto svg'), mudou && { v, texto: selo(v), era: 'era ' + brl(ant.preco) });
+        put('compras', c);
+        const completa = !eraPego && c.itens.length > 1 && c.itens.every(i => i.pego);
+        const avisar = (espera = voou && mudou ? 1550 : 600) => {
+          if (completa) festejar('#cesto svg', espera);
+          if (mudou && !voou) {
+            toast(`${p.nome} ${v > 0 ? 'subiu' : 'caiu'} ${Math.abs(v).toFixed(0)}% desde ${fmtD(ant.data)}`, v > 0 ? 'subiu' : 'caiu');
           }
         };
-        if (sempre) setTimeout(() => perguntarTroca(c, it, p, sempre, avisar), 300); else avisar();
+        if (sempre) setTimeout(() => perguntarTroca(c, it, p, sempre, () => avisar(150)), voou && mudou ? 1500 : 300); else avisar();
       };
       sh.querySelector('#ok').onclick = () => { if (!preco) { toast('Digite o preço, ou use “Pegar sem preço”'); return; } salvar(true); };
       sh.querySelector('#sem').onclick = () => salvar(false);

@@ -7,6 +7,7 @@ import { prod, merc, cat, catsOrdenadas, mercadosOrdenados, precosDe, ultimosPor
 import { ICON, thumb, navBar, cabecalho, abrirSheet, fecharSheet, toast, confirmar, topoSimples, ponto, chipPct, vazio, teclado } from './ui.js';
 import { lerCodigo, buscarProdutoOnline, baixarImagem, buscarImagemPorNome } from './scan.js';
 import { figura, corDe, bloco, blocoMais, selo } from './capa.js';
+import { acenderCampos } from './motion.js';
 import { apagarComDesfazer } from './desfazer.js';
 import { identificarProduto, aquecer } from './ia.js';
 
@@ -252,7 +253,7 @@ export function viewProdutoForm(el, id, qs) {
     let grande;
     try { grande = await comprimirImagem(file, 640, 0.75); p.foto = p._minha = await comprimirImagem(file); }
     catch { toast('Não consegui abrir essa foto'); return; }
-    fa.innerHTML = `<img src="${esc(p.foto)}" alt=""><span class="status-ia">Identificando o produto…</span>`;
+    fa.innerHTML = `<img src="${esc(p.foto)}" alt=""><i class="luz" aria-hidden="true"></i><span class="status-ia">Identificando o produto…</span>`;
     const t0 = Date.now(), seg = () => Math.round((Date.now() - t0) / 1000);
     const relogio = setInterval(() => { const st = fa.querySelector('.status-ia'); if (st && st.dataset.fase !== 'foto') st.textContent = `Identificando o produto… ${seg()}s`; }, 1000);
     try {
@@ -270,6 +271,8 @@ export function viewProdutoForm(el, id, qs) {
       const ex = cod && produtoPorCodigo(cod);
       if (ex && ex.id !== p.id) toast('Atenção: esse código já é do produto ' + ex.nome);
       const st = fa.querySelector('.status-ia'); if (st) { st.dataset.fase = 'foto'; st.textContent = 'Pronto. Procurando uma foto melhor…'; }
+      fa.querySelector('.luz')?.classList.add('achou');
+      acenderCampos([r.nome && f.nome, r.marca && f.marca, r.nomeGenerico && f.grupo, el.querySelector('#cats .on'), !r.granel && r.tamanho && f.tam, cod.length >= 8 && f.codigo]);
       // Código e nome em paralelo, e no máximo 7 s: os campos já estão preenchidos e você pode seguir
       const limite = (pr, ms) => Promise.race([pr.catch(() => null), new Promise(r => setTimeout(() => r(null), ms))]);
       const porCod = f.codigo.value ? buscarProdutoOnline(f.codigo.value).then(i => i && i.imagem) : Promise.resolve(null);
