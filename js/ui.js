@@ -1,16 +1,12 @@
 // Peças de interface reutilizáveis: ícones, miniaturas, folhas (sheets), avisos e teclado de preço.
 import { esc, iniciais, corOk, brl } from './util.js';
-import { cat, compraAberta, prod, merc } from './logic.js';
-import { capa, corDe } from './capa.js';
+import { figura } from './capa.js';
 import { cascataSheet } from './anim.js';
-import { carrinho, loja } from './arte.js';
+import { carrinho } from './arte.js';
 
 const sv = (d, extra = '') => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
 export const ICON = {
-  inicio: sv('<path d="M4 11l8-7 8 7v9h-5.500v-6h-5v6H4z"/>'),
-  play: '<svg viewBox="0 0 24 24" width="30" height="30" aria-hidden="true"><path d="M7 4.500v15a1 1 0 0 0 1.500.86l12-7.500a1 1 0 0 0 0-1.720l-12-7.500A1 1 0 0 0 7 4.500z" fill="currentColor"/></svg>',
   baixar: sv('<path d="M5 9l7 7 7-7"/>', 'stroke-width="2.6"'),
-  ajustes: sv('<path d="M4 7h9M19 7h1M4 17h1M11 17h9"/><circle cx="16" cy="7" r="2.800"/><circle cx="8" cy="17" r="2.800"/>'),
   lista: sv('<path d="M10 6h10M10 12h10M10 18h10"/><path d="M4 6l1.5 1.5L8 5M4 12l1.5 1.5L8 11M4 18l1.5 1.5L8 17"/>'),
   catalogo: sv('<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/>'),
   precos: sv('<path d="M3 17l6-6 4 4 8-8"/><path d="M15 7h6v6"/>'),
@@ -20,7 +16,7 @@ export const ICON = {
   fechar: sv('<path d="M6 6l12 12M18 6L6 18"/>', 'stroke-width="2.4"'),
   mais1: sv('<path d="M12 5v14M5 12h14"/>', 'stroke-width="2.6"'),
   busca: sv('<circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/>'),
-  codigo: sv('<path d="M3 7V4h3M21 7V4h-3M3 17v3h3M21 17v3h-3"/><path d="M7 8v8M10 8v8M13 8v8M17 8v8"/>'),
+  codigo: sv('<path d="M4 6v12M8 6v12M11 6v12M15 6v12M17.500 6v12M20 6v12"/>'),
   carrinho: sv('<path d="M3 4h2l2.4 11h10.2L20 8H7"/><circle cx="9" cy="19" r="1.6"/><circle cx="17" cy="19" r="1.6"/>'),
   check: sv('<path d="M5 12l5 5 9-10"/>', 'stroke-width="3"'),
   editar: sv('<path d="M4 20h4L19 9l-4-4L4 16z"/>'),
@@ -36,9 +32,9 @@ export const ICON = {
   etiqueta: sv('<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="7.5" r="1.5"/>')
 };
 
-// Miniatura do produto: a capa pequena
-export const thumb = (p, cls = 'th') => capa(p, cls);
-export const thumbItem = (item, p) => capa(p || { nome: item.nome, categoriaId: item.categoriaId }, 'th');
+// Miniatura do produto
+export const thumb = (p, cls = 'th') => `<span class="${cls} ${p && p.foto ? 'foto' : ''}">${figura(p || { nome: '' })}</span>`;
+export const thumbItem = (item, p) => thumb(p || { nome: item.nome, categoriaId: item.categoriaId });
 export const ponto = (cor, cls = 'dot') => `<span class="${cls}" style="background:${corOk(cor)}"></span>`;
 
 export function chipPct(v, cls = '') {
@@ -114,19 +110,13 @@ export function teclado(el, inicial, onChange) {
   return { valor, set(v) { d = String(Math.round(v * 100)); primeiro = true; onChange(valor()); } };
 }
 
-// Compra em andamento, sempre à mão acima do menu
-function miniCompra() {
-  const c = compraAberta(); if (!c) return '';
-  const pegos = c.itens.filter(i => i.pego), prox = c.itens.find(i => !i.pego), it = prox || pegos.at(-1);
-  const p = it && ((it.produtoId && prod(it.produtoId)) || { nome: it.nome, categoriaId: it.categoriaId });
-  const total = pegos.reduce((s, i) => s + (i.preco || 0) * (Number(i.qtd) || 1), 0);
-  return `<a class="mini-c" href="#/compra" style="--c:${corDe(p)};--p:${c.itens.length ? pegos.length / c.itens.length * 100 : 0}%">${p ? capa(p, 'th') : ''}
-    <span class="row-txt"><b>${prox ? 'Pegar ' + esc(p.nome.toLowerCase()) : c.itens.length ? 'Tudo no carrinho' : 'Carrinho vazio'}</b><small>${pegos.length} de ${c.itens.length}, ${brl(total)}</small></span>${loja(merc(c.mercadoId)?.cor, 38)}<i></i></a>`;
-}
 export function navBar(ativo) {
-  const it = [['inicio', 'Início'], ['lista', 'Lista'], ['catalogo', 'Catálogo'], ['precos', 'Preços'], ['compras', 'Compras']];
-  return `${miniCompra()}<nav class="nav" aria-label="Seções">${it.map(([k, t]) => `<a href="#/${k}" class="${k === ativo ? 'on' : ''}" ${k === ativo ? 'aria-current="page"' : ''}><span>${ICON[k]}</span>${t}</a>`).join('')}</nav>`;
+  const it = [['lista', 'Lista'], ['catalogo', 'Catálogo'], ['precos', 'Preços'], ['compras', 'Compras'], ['mais', 'Mais']];
+  return `<nav class="nav" aria-label="Seções"><div>${it.map(([k, t]) => `<a href="#/${k}" class="${k === ativo ? 'on' : ''}" aria-label="${t}" ${k === ativo ? 'aria-current="page"' : ''}>${ICON[k]}${k === ativo ? `<span>${t}</span>` : ''}</a>`).join('')}</div></nav>`;
 }
+// Cabeçalho das telas principais e a barra clara com a ação da tela
+export const cabecalho = (titulo, acoes = '') => `<header class="cab"><h1>${esc(titulo)}</h1><div>${acoes}</div></header>`;
+export const barraClara = (rotulo, valor, acao, semNav = false) => `<div class="barra-c ${semNav ? 'baixo' : ''}"><div><span>${rotulo}</span><strong class="kpi">${valor}</strong></div>${acao}</div>`;
 
 export const topoSimples = (titulo, voltar = '#/lista', extra = '') => `<header class="topo"><a class="ib" href="${voltar}" data-voltar aria-label="Voltar">${ICON.voltar}</a><h1>${esc(titulo)}</h1>${extra}</header>`;
 

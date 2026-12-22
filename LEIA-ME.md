@@ -26,3 +26,7 @@ No primeiro login, os dados locais são enviados para a conta.
 ## Importar compras antigas
 Mais > Importar compras antigas: CSV com as colunas data; mercado; produto; preco
 (opcionais: quantidade; embalagem; marca; categoria). Cada data + mercado vira uma compra.
+
+## Imagens
+
+As imagens 3D em `img/` são do Fluent Emoji, da Microsoft (licença MIT).

@@ -1,10 +1,12 @@
 // Telas da compra: Nova compra, Modo mercado, registro do preço do item, Fechar compra e Detalhe/edição.
-import { carrinho, imagensDe, loja, raios, preco as etq } from './arte.js';
-import { figura, corDe } from './capa.js';
+import { carrinho, imagensDe, loja, preco as etq } from './arte.js';
+import { bloco, blocoMais, selo } from './capa.js';
+import { apagarComDesfazer } from './desfazer.js';
+import { ordemCorredor, qtdTxt } from './views-lista.js';
 import { S, put, del, delMany } from './db.js';
 import { esc, brl, num, fmtD, fmtDL, today, addDays, parseNum, rotuloTam, uid, PALETA_MERCADOS, unidadeBase, precoUnit, daysBetween } from './util.js';
-import { prod, merc, mercadosOrdenados, compraAberta, estimativaMercado, ultimoEm, unitario, produtosDoGrupo, melhorRecente, cat, custoNoMercado, abaixoDoAlvo, precosDe, DIAS_RECENTE, deSempre, MOTIVOS_TROCA, catsOrdenadas, categoriaDoItem } from './logic.js';
-import { ICON, thumb, thumbItem, abrirSheet, fecharSheet, toast, confirmar, topoSimples, ponto, chipPct, teclado, vazio } from './ui.js';
+import { prod, merc, mercadosOrdenados, compraAberta, estimativaMercado, ultimoEm, unitario, produtosDoGrupo, melhorRecente, cat, custoNoMercado, abaixoDoAlvo, precosDe, DIAS_RECENTE, deSempre, MOTIVOS_TROCA } from './logic.js';
+import { ICON, thumb, thumbItem, abrirSheet, fecharSheet, toast, confirmar, topoSimples, barraClara, chipPct, teclado } from './ui.js';
 import { lerCodigo } from './scan.js';
 import { tratarCodigo } from './views-produto.js';
 
@@ -14,24 +16,19 @@ const nomeIt = it => { const p = it.produtoId && prod(it.produtoId); return p ? 
 const linhaQtd = (it, p) => (p && p.granel ? num(it.qtd, 3) + ' kg' : num(it.qtd, 0) + ' un') + (it.preco != null ? ' × ' + brl(it.preco) : ', sem preço') + (it.promo ? ', promoção' : '') + (it.troca ? ', troca: ' + (MOTIVOS_TROCA[it.troca.motivo] || '').toLowerCase() : '');
 const valorIt = it => it.preco != null ? it.preco * (Number(it.qtd) || 1) : 0;
 
-// A compra segue a mesma ordem de corredores da lista
-const naOrdemDosCorredores = itens => { const o = catsOrdenadas().map(c => c.id), pos = i => { const k = o.indexOf(categoriaDoItem(i)); return k < 0 ? 999 : k; }; return itens.slice().sort((a, b) => pos(a) - pos(b) || (a.ts || 0) - (b.ts || 0)); };
-
 // ---------- Nova compra
 let ncEstado = null;
-export function viewNovaCompra(el, qs) {
+export function viewNovaCompra(el) {
   if (compraAberta()) { go('#/compra'); return; }
   const ms = mercadosOrdenados();
   const ultima = id => S.compras.filter(c => c.mercadoId === id && c.status !== 'aberta').map(c => c.data).sort().pop();
-  if (!ncEstado) ncEstado = { mid: ms.slice().sort((a, b) => (ultima(b.id) || '').localeCompare(ultima(a.id) || ''))[0]?.id, dia: 'hoje', data: today(), inicio: S.lista.length ? 'lista' : 'vazio', criando: !ms.length };
-  if (qs?.get('m')) ncEstado.mid = qs.get('m');
-  if (qs?.get('novo')) { ncEstado.criando = true; setTimeout(() => el.querySelector('#nm')?.focus(), 60); }
+  if (!ncEstado) ncEstado = { mid: ms.slice().sort((a, b) => (ultima(b.id) || '').localeCompare(ultima(a.id) || ''))[0]?.id, data: today(), inicio: S.lista.length ? 'lista' : 'vazio', criando: !ms.length };
   const st = ncEstado;
   const itens = S.lista;
   el.innerHTML = `
-  ${topoSimples('Nova compra', '#/inicio')}
+  ${topoSimples('Ir às compras', '#/lista')}
   <div class="conteudo col">
-    <section class="col-p"><h2 class="sec-t forte">Em qual mercado?</h2>
+    <section class="col-p"><h2 class="tit">Em qual mercado?</h2>
       ${ms.map(m => {
         const e = itens.length ? estimativaMercado(m.id, itens) : null;
         const u = ultima(m.id);
@@ -44,21 +41,15 @@ export function viewNovaCompra(el, qs) {
         <button class="btn verde" id="salvarM">Salvar mercado</button></div>`
       : `<button class="row tracejado" id="criar">${ICON.mais1}<span class="row-txt"><b>Cadastrar mercado</b></span></button>`}
     </section>
-    <section class="col-p"><h2 class="sec-t forte">Quando?</h2>
-      <div class="tres">${[['hoje', 'Hoje', fmtD(today())], ['ontem', 'Ontem', fmtD(addDays(today(), -1))], ['outra', 'Outra', st.dia === 'outra' ? fmtDL(st.data) : 'escolher']].map(([k, a, b]) => `<button class="tile ${st.dia === k ? 'on' : ''}" data-dia="${k}"><b>${a}</b><small>${b}</small></button>`).join('')}</div>
-      ${st.dia === 'outra' ? `<label class="linha-campo"><span>Data da compra</span><input type="date" id="dt" class="campo-data" max="${today()}" value="${st.data}"></label>` : ''}
-    </section>
-    <section class="col-p"><h2 class="sec-t forte">Começar com</h2>
-      <div class="dois">${[['lista', 'Minha lista', itens.length + (itens.length === 1 ? ' item' : ' itens')], ['vazio', 'Carrinho vazio', 'vou pegando']].map(([k, a, b]) => `<button class="tile ${st.inicio === k ? 'on' : ''}" data-ini="${k}" ${k === 'lista' && !itens.length ? 'disabled' : ''}><b>${a}</b><small>${b}</small></button>`).join('')}</div>
-    </section>
+    <label class="linha-campo"><span>Data da compra</span><input type="date" id="dt" class="campo-data" max="${today()}" value="${st.data}"></label>
+    ${itens.length ? `<label class="linha-campo"><span>Levar minha lista<small>${itens.length} ${itens.length === 1 ? 'item' : 'itens'}</small></span><input type="checkbox" class="chave" id="comlista" ${st.inicio === 'lista' ? 'checked' : ''}></label>` : ''}
   </div>
   <div class="rodape"><button class="btn pri big" id="entrar" ${st.mid ? '' : 'disabled'}>${st.mid ? 'Entrar no ' + esc(merc(st.mid)?.nome || '') : 'Escolha o mercado'}</button></div>`;
 
   const re = () => viewNovaCompra(el);
   el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { st.mid = b.dataset.m; re(); });
-  el.querySelectorAll('[data-dia]').forEach(b => b.onclick = () => { st.dia = b.dataset.dia; st.data = st.dia === 'hoje' ? today() : st.dia === 'ontem' ? addDays(today(), -1) : st.data; re(); });
-  el.querySelector('#dt')?.addEventListener('change', e => { st.data = e.target.value || today(); });
-  el.querySelectorAll('[data-ini]').forEach(b => b.onclick = () => { st.inicio = b.dataset.ini; re(); });
+  el.querySelector('#dt').onchange = e => { st.data = e.target.value || today(); };
+  el.querySelector('#comlista')?.addEventListener('change', e => { st.inicio = e.target.checked ? 'lista' : 'vazio'; });
   el.querySelector('#criar')?.addEventListener('click', () => { st.criando = true; re(); setTimeout(() => el.querySelector('#nm')?.focus(), 50); });
   el.querySelector('#cores')?.addEventListener('click', e => { const b = e.target.closest('[data-cor]'); if (!b) return; el.querySelectorAll('.cor').forEach(x => x.classList.toggle('on', x === b)); });
   el.querySelector('#salvarM')?.addEventListener('click', () => {
@@ -69,68 +60,51 @@ export function viewNovaCompra(el, qs) {
   });
   el.querySelector('#entrar').onclick = () => {
     if (!st.mid) return;
-    const data = st.dia === 'outra' ? (el.querySelector('#dt')?.value || st.data) : st.data;
-    const itensC = st.inicio === 'lista' ? naOrdemDosCorredores(S.lista).map(i => ({ id: novoId(), listaId: i.id, produtoId: i.produtoId || null, nome: i.produtoId ? null : i.nome, categoriaId: i.categoriaId || null, qtd: i.qtd || 1, preco: null, pego: false, promo: false })) : [];
+    const data = el.querySelector('#dt').value || st.data;
+    const itensC = st.inicio === 'lista' ? ordemCorredor(S.lista).map(i => ({ id: novoId(), listaId: i.id, produtoId: i.produtoId || null, nome: i.produtoId ? null : i.nome, categoriaId: i.categoriaId || null, qtd: i.qtd || 1, preco: null, pego: false, promo: false })) : [];
     put('compras', { mercadoId: st.mid, data, status: 'aberta', itens: itensC, ts: Date.now() });
     ncEstado = null;
     go('#/compra');
   };
 }
 
-// ---------- Modo mercado
-function listaDaCompra(el, qs) {
+// ---------- No mercado: uma vitrine só. Toca no produto, confere o preço, ele cai no carrinho.
+export function viewCompra(el, qs) {
   const c = compraAberta();
   if (!c) { go('#/lista'); return; }
-  const m = merc(c.mercadoId);
-  const total = c.itens.filter(i => i.pego).reduce((s, i) => s + valorIt(i), 0);
-  const falta = c.itens.filter(i => !i.pego), pegos = c.itens.filter(i => i.pego);
-  const pct = c.itens.length ? Math.round(pegos.length / c.itens.length * 100) : 0;
-
-  const linhaFalta = it => {
-    const p = it.produtoId && prod(it.produtoId);
-    const u = p && ultimoEm(p.id, c.mercadoId);
-    const q = p && p.granel ? num(it.qtd, 3) + ' kg' : num(it.qtd, 0) + ' un';
-    return `<button class="row" data-it="${esc(it.id)}"><span class="circ" aria-hidden="true"></span>${thumbItem(it, p)}
-      <span class="row-txt"><b>${esc(nomeIt(it))}</b><small>${q}${u ? ', era ' + brl(u.preco) + (p.granel ? '/kg' : '') : (p ? '' : ', escolher marca')}</small></span></button>`;
-  };
-  const linhaPego = it => {
-    const p = it.produtoId && prod(it.produtoId);
-    const ant = p && anteriorAqui(p.id, c);
-    const v = ant && it.preco != null && !it.promo ? (precoUnit(it.preco, it.tam ?? p.tam, p.un) - unitario(ant, p)) / unitario(ant, p) * 100 : null;
-    const q = p && p.granel ? num(it.qtd, 3) + ' kg' : num(it.qtd, 0) + ' un';
-    return `<button class="row pego" data-it="${esc(it.id)}"><span class="circ on" aria-hidden="true">${ICON.check}</span>
-      <span class="row-txt"><b>${esc(nomeIt(it))}</b><small>${it.preco != null ? q + ' × ' + brl(it.preco) + (p && p.granel ? '/kg' : '') : 'sem preço'}${it.promo ? ', promoção' : ''}</small></span>
-      <span class="row-dir">${etq(it.preco != null ? valorIt(it) : null)}${chipPct(v)}</span></button>`;
-  };
-
+  const m = merc(c.mercadoId), falta = c.itens.filter(i => !i.pego), pegos = c.itens.filter(i => i.pego);
+  const total = pegos.reduce((s, i) => s + valorIt(i), 0), n = c.itens.length;
+  const verDe = it => (it.produtoId && prod(it.produtoId)) || { nome: it.nome, categoriaId: it.categoriaId };
+  const faltaB = it => { const p = it.produtoId && prod(it.produtoId), u = p && ultimoEm(p.id, c.mercadoId); return bloco(verDe(it), { selo: qtdTxt(it.qtd, p), sub: u ? 'era ' + num2(u.preco) : p ? 'sem preço' : 'escolher marca', attrs: `data-it="${esc(it.id)}"` }); };
+  const pegoB = it => bloco(verDe(it), { selo: ICON.check, cls: 'pego', sub: it.preco != null ? brl(valorIt(it)) : 'sem preço', attrs: `data-it="${esc(it.id)}"` });
   el.innerHTML = `
-  <header class="band">
-    <div class="band-l1"><button class="pill" id="sair">Sair</button><span class="band-m">${loja(m?.cor)}${esc(m?.nome || '')}</span><button class="pill" id="umaum">Um a um</button></div>
-    <div class="no-carro"><div><strong class="kpi">${etq(total)}</strong><span class="band-sub2">${pegos.length} de ${c.itens.length} no carrinho</span></div>${carrinho(imagensDe(pegos, prod, cat))}</div>
-    <div class="barra"><i style="width:${pct}%"></i></div>
-  </header>
-  <div class="conteudo">
-    <div class="dois"><a class="btn contorno" href="#/adicionar/compra">${ICON.busca} Buscar item</a><button class="btn verde" id="scan">${ICON.codigo} Ler código</button></div>
-    ${!c.itens.length ? vazio('Vá pegando', 'Leia o código ou busque pelo nome.', '', false) : ''}
-    ${falta.length ? `<h2 class="sec-t">Falta pegar <span class="n">${falta.length}</span></h2>${falta.map(linhaFalta).join('')}` : ''}
-    ${pegos.length ? `<h2 class="sec-t">No carrinho <span class="n">${pegos.length}</span></h2>${pegos.slice().reverse().map(linhaPego).join('')}` : ''}
-  </div>
-  <div class="rodape"><a class="btn pri big entre" href="#/finalizar"><span>Finalizar compra</span><span>${brl(total)}</span></a></div>`;
-
+  <header class="cab"><a class="redondo" href="#/lista" aria-label="Voltar à lista">${ICON.voltar}</a><h1>${esc(m?.nome || 'Compra')}</h1><div><button class="redondo" id="scan" aria-label="Ler código de barras">${ICON.codigo}</button></div></header>
+  <main class="miolo">
+    <div class="cena" id="cesto">${carrinho(imagensDe(pegos, prod, cat))}</div>
+    <div class="barra"><i style="width:${n ? Math.round(pegos.length / n * 100) : 0}%"></i></div>
+    ${falta.length ? `<h2 class="tit">Falta pegar <span>${falta.length}</span></h2>` : n ? '<h2 class="tit">Tudo no carrinho</h2>' : '<h2 class="tit">Vá pegando</h2>'}
+    <div class="grade">${falta.map(faltaB).join('')}${blocoMais('Outro item', '', '#/adicionar/compra', ICON.mais1)}</div>
+    ${pegos.length ? `<h2 class="tit">No carrinho <span>${pegos.length}</span></h2><div class="grade">${pegos.slice().reverse().map(pegoB).join('')}</div>` : ''}
+    <button class="link-btn" id="cancelar">Cancelar esta compra</button>
+  </main>
+  ${barraClara(`${pegos.length} de ${n} ${n === 1 ? 'item' : 'itens'}`, brl(total), pegos.length ? '<a class="btn pri" href="#/finalizar">Fechar compra</a>' : '<span class="btn pri" aria-disabled="true">Fechar compra</span>', true)}`;
   el.querySelectorAll('[data-it]').forEach(b => b.onclick = () => abrirItem(b.dataset.it));
   el.querySelector('#scan').onclick = lerNaCompra;
-  el.querySelector('#umaum').onclick = () => { modoCompra('um'); viewCompra(el, new URLSearchParams()); };
-  el.querySelector('#sair').onclick = () => abrirSheet(`<h2>Sair da compra</h2>
-    <button class="btn verde big" data-a="depois">Continuar depois</button>
-    <button class="btn perigo-txt" data-a="cancelar">${ICON.lixo} Cancelar esta compra</button>`, {
-    onMount(sh) {
-      sh.querySelector('[data-a=depois]').onclick = () => { fecharSheet(); setTimeout(() => go('#/inicio'), 50); };
-      sh.querySelector('[data-a=cancelar]').onclick = async () => {
-        fecharSheet();
-        if (await confirmar({ titulo: 'Cancelar a compra?', texto: 'Os preços digitados nela serão descartados. Sua lista continua igual.', ok: 'Cancelar compra', perigo: true })) { del('compras', c.id); go('#/lista'); }
-      };
-    }
-  });
+  el.querySelector('#cancelar').onclick = async () => { if (await confirmar({ titulo: 'Cancelar a compra?', texto: 'Os preços digitados nela serão descartados. Sua lista continua igual.', ok: 'Cancelar compra', perigo: true })) { del('compras', c.id); go('#/lista'); } };
+  const abrir = qs.get('preco');
+  if (abrir) { history.replaceState(null, '', '#/compra'); setTimeout(() => abrirItem(abrir), 60); }
+}
+const num2 = v => v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+// O produto salta do bloco para dentro do carrinho
+function voar(id) {
+  const img = document.querySelector(`[data-it="${CSS.escape(id)}"] img`), alvo = document.querySelector('#cesto svg');
+  if (!img || !alvo || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  navigator.vibrate?.(25);
+  const o = img.getBoundingClientRect(), a = alvo.getBoundingClientRect(), v = img.cloneNode();
+  v.className += ' voa'; v.style.cssText = `left:${o.left}px;top:${o.top}px;width:${o.width}px;height:${o.height}px`; document.body.append(v);
+  const dx = a.left + a.width * .42 - (o.left + o.width / 2), dy = Math.max(a.top, -60) + a.height * .3 - (o.top + o.height / 2);
+  v.animate([{ transform: 'none' }, { transform: 'scale(1.5) rotate(-8deg)', offset: .28, easing: 'cubic-bezier(.5,0,.8,.7)' }, { transform: `translate(${dx}px,${dy}px) scale(.5) rotate(-40deg)`, opacity: 1, offset: .95 }, { transform: `translate(${dx}px,${dy}px) scale(.4)`, opacity: 0 }], { duration: 620, easing: 'ease-out' }).finished.catch(() => { }).then(() => v.remove());
 }
 
 async function lerNaCompra() {
@@ -142,85 +116,6 @@ async function lerNaCompra() {
     const it = { id: novoId(), produtoId: pid, nome, qtd: 1, preco: null, pego: false, promo: false };
     cc.itens.push(it); put('compras', cc); abrirItem(it.id);
   } });
-}
-
-// ---------- Compra em tela cheia: um item por vez, ou a lista toda
-let itemAtual = null, ultimoMostrado = null, voando = false;
-function modoCompra(v) { try { if (v) localStorage.setItem('modoCompra', v); return localStorage.getItem('modoCompra') || 'um'; } catch { return v || 'um'; } }
-const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-export function viewCompra(el, qs) {
-  const c = compraAberta();
-  if (!c) { go('#/inicio'); return; }
-  const lista = modoCompra() === 'lista';
-  el.classList.toggle('um-a-um', !lista);
-  if (lista) listaDaCompra(el, qs); else umAUm(el, c);
-  const abrir = qs.get('preco');
-  if (abrir) { itemAtual = abrir; history.replaceState(null, '', '#/compra'); setTimeout(() => abrirItem(abrir), 60); }
-}
-
-function umAUm(el, c) {
-  const m = merc(c.mercadoId), pegos = c.itens.filter(i => i.pego), falta = c.itens.filter(i => !i.pego);
-  // Mantém o item que estava na tela; se ele já foi pego, passa ao seguinte da lista
-  let it = falta.find(i => i.id === itemAtual);
-  if (!it && falta.length) { const de = c.itens.findIndex(i => i.id === itemAtual); it = c.itens.slice(de + 1).find(i => !i.pego) || falta[0]; }
-  itemAtual = it ? it.id : null;
-  const p = it && it.produtoId && prod(it.produtoId), ver = p || (it && { nome: it.nome, categoriaId: it.categoriaId });
-  const ant = p && anteriorAqui(p.id, c), valor = it && (it.preco ?? ant?.preco ?? null);
-  const total = pegos.reduce((s, i) => s + valorIt(i), 0), n = c.itens.length;
-  const qtd = it && (p && p.granel ? num(it.qtd, 3) + ' kg' : num(it.qtd, 0));
-  const tudo = n > 0 && !it;
-  el.style.setProperty('--tom', it ? corDe(ver) : '#17804A');
-  el.innerHTML = `<div class="tocar">
-    <header class="tt"><a class="bola" href="#/inicio" aria-label="Minimizar a compra">${ICON.baixar}</a><span class="band-m">${loja(m?.cor)}<b>${esc(m?.nome || '')}</b></span><button class="bola" id="verlista" aria-label="Ver a lista toda">${ICON.lista}</button></header>
-    <div class="palco" id="palco">${raios}<div class="obj ${it ? '' : 'cesto'}" id="fig">${it ? figura(ver) : carrinho(imagensDe(pegos, prod, cat))}</div></div>
-    <div class="td"><div><h1>${it ? esc(nomeIt(it)) : tudo ? 'Tudo no carrinho' : 'Vá pegando'}</h1><p>${it ? 'Levar ' + qtd + (p ? (p.marca ? ', ' + esc(p.marca) : '') : ', qualquer marca') : tudo ? 'Confira o total e feche a compra' : 'Leia o código ou busque pelo nome'}</p></div>
-      ${it ? `<button class="td-p" id="preco" aria-label="Digitar preço e quantidade">${valor != null ? `<b>${brl(valor)}</b><small>${ant ? 'de ' + fmtD(ant.data) : 'mudar'}</small>` : '<b>Digitar</b><small>o preço</small>'}</button>` : ''}</div>
-    <div class="pr"><div class="barra"><i style="width:${n ? Math.round(pegos.length / n * 100) : 0}%"></i></div><div><span>${pegos.length} de ${n}</span><span>${falta.length ? (falta.length === 1 ? 'falta 1' : 'faltam ' + falta.length) : ''}</span></div></div>
-    <div class="ct">${it ? `<button class="bola" id="ant" aria-label="Item anterior" ${falta.length > 1 ? '' : 'disabled'}><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M19 5v14l-11-7zM5 5h2.500v14H5z"/></svg></button>
-      <button class="pega" id="pega" aria-label="Pôr no carrinho">${ICON.check}</button>
-      <button class="bola" id="prox" aria-label="Próximo item" ${falta.length > 1 ? '' : 'disabled'}><svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor"><path d="M5 5v14l11-7zM16.500 5H19v14h-2.500z"/></svg></button>`
-      : tudo ? '<a class="btn pri big" href="#/finalizar">Fechar compra</a>' : ''}</div>
-    <div class="fundo"><span id="cesto">${carrinho(imagensDe(pegos, prod, cat))}</span><div><span>no carrinho</span><strong class="kpi">${etq(total)}</strong></div></div>
-    <div class="tres tocar-a"><button class="btn vidro" id="scan">${ICON.codigo}Ler código</button><a class="btn vidro" href="#/adicionar/compra">${ICON.busca}Buscar</a><a class="btn vidro" href="#/finalizar">${ICON.compras}Fechar</a></div>
-  </div>`;
-
-  const fig = el.querySelector('#fig');
-  if (it && it.id !== ultimoMostrado && ultimoMostrado && !calmo()) fig.classList.add('vem');
-  ultimoMostrado = itemAtual;
-  el.querySelector('#scan').onclick = lerNaCompra;
-  el.querySelector('#verlista').onclick = () => { modoCompra('lista'); scrollTo(0, 0); viewCompra(el, new URLSearchParams()); };
-  if (!it) return;
-  const passar = d => { if (falta.length < 2 || voando) return; const i = falta.indexOf(it); itemAtual = falta[(i + d + falta.length) % falta.length].id; umAUm(el, c); };
-  el.querySelector('#ant').onclick = () => passar(-1);
-  el.querySelector('#prox').onclick = () => passar(1);
-  el.querySelector('#preco').onclick = () => abrirItem(it.id);
-  let x0 = null; const palco = el.querySelector('#palco');
-  palco.onpointerdown = e => { x0 = e.clientX; palco.setPointerCapture(e.pointerId); };
-  palco.onpointerup = e => { const d = e.clientX - x0; if (x0 != null && Math.abs(d) > 50) passar(d < 0 ? 1 : -1); x0 = null; };
-  palco.onpointercancel = () => { x0 = null; };
-  el.querySelector('#pega').onclick = async () => {
-    if (voando) return;
-    // Sem preço conhecido, marca a escolher ou marca trocada: passa pela folha de preço
-    if (!p || valor == null || (!it.troca && deSempre(p))) { abrirItem(it.id); return; }
-    voando = true;
-    try { await voar(el, fig); } finally { voando = false; }
-    it.preco = valor; it.pego = true;
-    put('compras', c);
-  };
-}
-
-// O produto salta para dentro do carrinho
-async function voar(el, fig) {
-  navigator.vibrate?.(25);
-  const img = fig.querySelector('img'), alvo = el.querySelector('#cesto');
-  if (calmo() || !img || !alvo) return;
-  const o = img.getBoundingClientRect(), a = alvo.getBoundingClientRect(), v = img.cloneNode();
-  v.className += ' voa'; v.style.cssText = `left:${o.left}px;top:${o.top}px;width:${o.width}px`;
-  document.body.append(v); fig.innerHTML = '';
-  const dx = a.left + a.width * .42 - (o.left + o.width / 2), dy = a.top + a.height * .3 - (o.top + o.height / 2);
-  await v.animate([{ transform: 'none' }, { transform: `translate(${dx * .25}px,${-o.height * .22}px) scale(.92) rotate(-10deg)`, offset: .32, easing: 'cubic-bezier(.5,0,.9,.6)' }, { transform: `translate(${dx}px,${dy}px) scale(.16) rotate(-60deg)` }], { duration: 560, easing: 'ease-out' }).finished.catch(() => { });
-  v.remove();
 }
 
 // Registro mais recente daquele produto naquele mercado antes desta compra
@@ -257,6 +152,13 @@ function escolherProduto(c, it) {
   });
 }
 
+function tirarDaCompra(cid, it) {
+  const ach = () => S.compras.find(x => x.id === cid), i = ach().itens.findIndex(x => x.id === it.id), sel = `[data-it="${CSS.escape(it.id)}"]`;
+  apagarComDesfazer({ el: document.querySelector(sel), texto: nomeIt(it) + ' saiu da compra', seletor: sel,
+    apagar: () => { const c = ach(); c.itens = c.itens.filter(x => x.id !== it.id); put('compras', c); },
+    voltar: () => { const c = ach(); if (!c) return; c.itens.splice(i, 0, it); put('compras', c); } });
+}
+
 function sheetPreco(c, it) {
   const p = it.produtoId && prod(it.produtoId);
   const granel = p && p.granel;
@@ -282,7 +184,7 @@ function sheetPreco(c, it) {
     </div>
     <label class="linha-campo" id="embCampo" hidden><span>Embalagem hoje</span><span class="campo-peq"><input id="tam" inputmode="decimal" value="${esc(num(tam, 3))}" aria-label="Tamanho"> ${esc(p ? p.un : '')}</span></label>
     <div class="teclado" id="tec"></div>
-    <button class="btn pri big entre" id="ok"><span>Pôr no carrinho</span><span id="tot"></span></button>
+    <button class="btn pri big entre" id="ok"><span>${it.pego ? 'Salvar' : 'Pôr no carrinho'}</span><span id="tot"></span></button>
     <div class="linha-opcoes centro">
       <button class="link-btn" id="sem">Pegar sem preço</button>
       ${it.pego ? `<button class="link-btn" id="volta">Tirar do carrinho</button>` : ''}
@@ -314,11 +216,12 @@ function sheetPreco(c, it) {
       sh.querySelector('#emb')?.addEventListener('click', () => { sh.querySelector('#embCampo').hidden = false; sh.querySelector('#tam').focus(); });
       sh.querySelector('#tam')?.addEventListener('input', e => { const v = parseNum(e.target.value); if (v > 0) { tam = v; atualizar(); } });
       const salvar = comPreco => {
+        const eraPego = it.pego;
         it.qtd = qtd; it.promo = promo; it.pego = true;
         it.preco = comPreco ? preco : null;
         if (p && tam && tam != p.tam) { it.tam = tam; put('produtos', { ...p, tam }); toast('Embalagem de ' + p.nome + ' atualizada'); }
         const sempre = !it.troca && deSempre(p);
-        put('compras', c); fecharSheet();
+        fecharSheet(); if (!eraPego) voar(it.id); put('compras', c);
         const avisar = () => {
           if (comPreco && p && ant && !promo) {
             const v = (precoUnit(preco, tam, p.un) - unitario(ant, p)) / unitario(ant, p) * 100;
@@ -330,7 +233,7 @@ function sheetPreco(c, it) {
       sh.querySelector('#ok').onclick = () => { if (!preco) { toast('Digite o preço, ou use “Pegar sem preço”'); return; } salvar(true); };
       sh.querySelector('#sem').onclick = () => salvar(false);
       sh.querySelector('#volta')?.addEventListener('click', () => { it.pego = false; put('compras', c); fecharSheet(); });
-      sh.querySelector('#rm').onclick = () => { c.itens = c.itens.filter(i => i !== it); put('compras', c); fecharSheet(); };
+      sh.querySelector('#rm').onclick = () => { fecharSheet(); setTimeout(() => tirarDaCompra(c.id, it), 180); };
       atualizar();
     }
   });
@@ -343,7 +246,6 @@ export function viewFinalizar(el) {
   const m = merc(c.mercadoId);
   const pegos = c.itens.filter(i => i.pego);
   const total = pegos.reduce((s, i) => s + valorIt(i), 0);
-  const semPreco = pegos.filter(i => i.preco == null).length;
   const ficam = c.itens.filter(i => !i.pego).length;
   // Mudanças de preço
   const mud = [];
@@ -369,30 +271,64 @@ export function viewFinalizar(el) {
     if (n >= 3 && n >= comPreco * 0.5 && (!comp || la - aqui < comp.dif)) comp = { m: mm, dif: la - aqui, n, aqui, la };
   }
 
+  const muda = new Map(mud.map(x => [x.it.id, x.v]));
   el.innerHTML = `
   ${topoSimples('Fechar compra', '#/compra')}
-  <div class="conteudo col">
-    <section class="cupom">
-      <div class="cupom-t"><span class="band-m">${loja(m?.cor)}${esc(m?.nome || '')}</span><span>${c.data === today() ? 'hoje' : fmtDL(c.data)}</span></div>
-      <hr>
-      ${pegos.map(it => { const p = it.produtoId && prod(it.produtoId); return `<div class="cupom-i"><span>${esc(nomeIt(it) || 'Item')}<small>${linhaQtd(it, p)}</small></span><span>${it.preco != null ? brl(valorIt(it)) : '—'}</span></div>`; }).join('')}
-      ${pegos.length ? '<hr>' : ''}
-      <div class="cupom-total"><span>${pegos.length} ${pegos.length === 1 ? 'item' : 'itens'}</span><strong class="kpi">${etq(total)}</strong></div>
-      ${ficam ? `<p class="cupom-n">${ficam} ${ficam === 1 ? 'item fica' : 'itens ficam'} na lista</p>` : ''}
-      ${comp ? `<p class="cupom-n">No ${esc(comp.m.nome)}, ${comp.n} desses itens sairiam ${brl(Math.abs(comp.dif))} ${comp.dif >= 0 ? 'mais caros' : 'mais baratos'}</p>` : ''}
-    </section>
-    <label class="linha-campo cartao"><span>Total da nota</span><span class="campo-peq">R$ <input id="nota" inputmode="decimal" placeholder="${esc(num(total, 2))}" value="${c.notaTotal ? esc(num(c.notaTotal, 2)) : ''}"></span></label>
-    <span class="mini" id="notaMsg"></span>
-    ${mud.length ? `<section><h2 class="sec-t">O que mudou de preço</h2>${mud.map(x => `<div class="row">${thumb(x.p)}<span class="row-txt"><b>${esc(x.p.nome)}</b><small>era ${brl(x.ant.preco)} em ${fmtD(x.ant.data)}</small></span>${chipPct(x.v)}</div>`).join('')}</section>` : ''}
-    ${!pegos.length ? `<p class="mudo">Nenhum item no carrinho ainda.</p>` : ''}
-  </div>
-  <div class="rodape col-p"><button class="btn pri big" id="salvar" ${pegos.length ? '' : 'disabled'}>Salvar compra</button><a class="btn ghost" href="#/compra">Continuar comprando</a></div>`;
+  ${!pegos.length ? '<p class="centro">Nenhum item no carrinho ainda.</p>' : `<div class="maq" id="maq"><div class="saida" id="saida"><section class="cupom papel" id="papel">
+      <div class="cupom-t" data-l><span class="band-m">${loja(m?.cor, 28)}${esc(m?.nome || '')}</span><span>${c.data === today() ? 'hoje' : fmtDL(c.data)}</span></div><hr>
+      ${pegos.map(it => { const p = it.produtoId && prod(it.produtoId), v = muda.get(it.id); return `<div class="cupom-i" data-l><span>${esc(nomeIt(it) || 'Item')} <small>${p && p.granel ? num(it.qtd, 3) + ' kg' : num(it.qtd, 0)}${it.preco != null ? ' × ' + num2(it.preco) : ', sem preço'}</small>${v ? ` <em class="${v > 0 ? 'subiu' : 'caiu'}">${selo(v)}</em>` : ''}</span><span>${it.preco != null ? num2(valorIt(it)) : '—'}</span></div>`; }).join('')}
+      <hr><div class="cupom-total" data-l><span>${pegos.length} ${pegos.length === 1 ? 'item' : 'itens'}${ficam ? `<br><small>${ficam} ${ficam === 1 ? 'fica' : 'ficam'} na lista</small>` : ''}</span><strong>${brl(total)}</strong></div>
+      ${comp ? `<p class="cupom-n" data-l>No ${esc(comp.m.nome)}, ${comp.n} desses itens sairiam ${brl(Math.abs(comp.dif))} ${comp.dif >= 0 ? 'mais caros' : 'mais baratos'}</p>` : ''}
+    </section></div><div class="boca" aria-hidden="true"><i></i></div></div>
+  <div class="maq-pe"><p id="dica">Imprimindo…</p><button class="btn claro-c big" id="salvar">Salvar compra</button><button class="link-btn" id="conferir">${c.notaTotal ? `Nota: ${brl(c.notaTotal)}` : 'Conferir com o total da nota'}</button></div>`}`;
+  if (!pegos.length) return;
 
-  const nota = el.querySelector('#nota'), msg = el.querySelector('#notaMsg');
-  const conf = () => { const v = parseNum(nota.value); if (v == null) { msg.textContent = ''; return; } const d = v - total; msg.className = 'mini ' + (Math.abs(d) < 0.01 ? 'ok' : 'aviso'); msg.textContent = Math.abs(d) < 0.01 ? 'Bate com o app' : `Diferença de ${brl(Math.abs(d))} ${d > 0 ? 'a mais na nota' : 'a menos na nota'}`; };
-  nota.oninput = conf; conf();
-  el.querySelector('#salvar').onclick = () => {
-    const notaTotal = parseNum(nota.value);
+  // ----- Impressora: o papel sobe linha por linha. Puxar para cima rasga e salva; para baixo, mostra o começo.
+  const papel = el.querySelector('#papel'), saida = el.querySelector('#saida'), maq = el.querySelector('#maq'), dica = el.querySelector('#dica');
+  const calmo = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let fase = 'imprime', desce = 0, y0 = null, base = 0, d = 0, salvando = false;
+  const sobra = () => Math.max(0, papel.offsetHeight - saida.clientHeight + 6);
+  const pronto = () => { fase = 'pronto'; maq.classList.remove('imp'); papel.getAnimations().forEach(a => a.cancel()); papel.style.transform = 'none'; dica.textContent = sobra() > 6 ? 'Puxe para cima e salve, ou desça para conferir' : 'Puxe o cupom para cima para salvar'; };
+  (async () => {
+    if (calmo) { pronto(); return; }
+    await document.fonts.ready;
+    const H = papel.offsetHeight, ls = [...papel.querySelectorAll('[data-l]')], passo = Math.max(45, Math.min(230, 2600 / ls.length));
+    maq.classList.add('imp'); let y = H + 4;
+    for (const l of ls) {
+      const fim = l === ls.at(-1), alvo = fim ? 0 : H - l.offsetTop - l.offsetHeight;
+      papel.animate([{ transform: `translateY(${y}px)` }, { transform: `translateY(${alvo}px)` }], { duration: fim ? 380 : passo * .65, easing: 'linear', fill: 'forwards' });
+      y = alvo; if (ls.length < 14) navigator.vibrate?.(8);
+      await new Promise(r => setTimeout(r, fim ? 400 : passo));
+      if (fase !== 'imprime' || !papel.isConnected) return;
+    }
+    pronto();
+  })();
+  const rasgar = async (y = 0, r = 0) => {
+    if (salvando) return; salvando = true;
+    if (!calmo) { navigator.vibrate?.([12, 30, 20]); papel.getAnimations().forEach(a => a.cancel()); await papel.animate([{ transform: `translateY(${y}px) rotate(${r}deg)` }, { transform: `translateY(${y - 26}px) rotate(${r + 5}deg)`, offset: .25 }, { transform: `translateY(${-Math.max(innerHeight, papel.offsetHeight) * 1.1}px) rotate(14deg)` }], { duration: 560, easing: 'cubic-bezier(.4,0,.8,.5)', fill: 'forwards' }).finished.catch(() => { }); }
+    salvar();
+  };
+  papel.onpointerdown = e => { if (fase === 'imprime') pronto(); y0 = e.clientY; base = desce; d = 0; papel.setPointerCapture(e.pointerId); };
+  papel.onpointermove = e => {
+    if (y0 == null) return;
+    const v = base + e.clientY - y0;
+    if (v >= 0) { desce = Math.min(v, sobra()); d = 0; papel.style.transform = `translateY(${desce}px)`; return; }
+    desce = 0; d = -v; const dy = d < 90 ? d * .35 : 31 + d - 90, g = Math.min(4, d / 40);
+    papel.style.transform = `translateY(${-dy}px) rotate(${g}deg)`;
+    if (d > 130) { y0 = null; rasgar(-dy, g); }
+  };
+  papel.onpointerup = papel.onpointercancel = () => { if (y0 == null) return; y0 = null; if (d > 0) { papel.animate([{ transform: papel.style.transform }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.3,1.6,.5,1)' }); papel.style.transform = 'none'; } };
+
+  el.querySelector('#conferir').onclick = () => abrirSheet(`<h2>Total da nota</h2>
+    <label class="linha-campo"><span>No app deu ${brl(total)}</span><span class="campo-peq">R$ <input id="nota" inputmode="decimal" placeholder="${esc(num(total, 2))}" value="${c.notaTotal ? esc(num(c.notaTotal, 2)) : ''}"></span></label>
+    <span class="mini" id="notaMsg"></span><button class="btn pri big" id="okn">Pronto</button>`, { onMount(sh) {
+    const nota = sh.querySelector('#nota'), msg = sh.querySelector('#notaMsg');
+    const conf = () => { const v = parseNum(nota.value); if (v == null) { msg.textContent = ''; return; } const x = v - total; msg.className = 'mini ' + (Math.abs(x) < 0.01 ? 'ok' : 'aviso'); msg.textContent = Math.abs(x) < 0.01 ? 'Bate com o app' : `Diferença de ${brl(Math.abs(x))} ${x > 0 ? 'a mais na nota' : 'a menos na nota'}`; };
+    nota.oninput = conf; conf(); setTimeout(() => nota.focus(), 250);
+    sh.querySelector('#okn').onclick = () => { c.notaTotal = parseNum(nota.value) || null; put('compras', c); el.querySelector('#conferir').textContent = c.notaTotal ? 'Nota: ' + brl(c.notaTotal) : 'Conferir com o total da nota'; fecharSheet(); };
+  } });
+  el.querySelector('#salvar').onclick = () => { fase = 'pronto'; rasgar(-Math.max(0, -desce)); };
+  function salvar() {
     const regs = [];
     for (const it of pegos) {
       const p = it.produtoId && prod(it.produtoId);
@@ -403,11 +339,11 @@ export function viewFinalizar(el) {
     const ids = new Set(pegos.map(i => i.listaId).filter(Boolean));
     S.lista.filter(l => ids.has(l.id)).forEach(l => del('lista', l.id));
     c.itens = pegos; // o que não foi pego continua na lista (não estava no carrinho)
-    put('compras', { ...c, status: 'fechada', total, notaTotal: notaTotal || null, fechada: Date.now() });
+    put('compras', { ...c, status: 'fechada', total, notaTotal: c.notaTotal || null, fechada: Date.now() });
     const alvos = pegos.filter(i => i.produtoId && abaixoDoAlvo(i.produtoId, i.preco));
     toast(alvos.length ? `Compra salva. ${alvos.length} ${alvos.length > 1 ? 'itens abaixo' : 'item abaixo'} do preço-alvo!` : 'Compra salva');
     go('#/compras');
-  };
+  }
 }
 
 // ---------- Detalhe e edição de uma compra salva

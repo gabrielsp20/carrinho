@@ -1,10 +1,10 @@
-// Desenhos do app: o carrinho que enche com os seus produtos, a fachada dos mercados e o preço de etiqueta.
+// Desenhos do app: o carrinho que enche com os seus produtos, a fachada dos mercados e o preço.
 import { ilustracaoDe } from './ilustracoes.js';
 import { corOk, esc } from './util.js';
 
 export const TINTA = '#17130C';
-const tubo = (d, cor, w = 8) => `<path d="${d}" stroke="${TINTA}" stroke-width="${w + 5}"/><path d="${d}" stroke="${cor}" stroke-width="${w}"/>`;
-const VERDE = '#2E7D5B';
+const tubo = (d, cor, w = 8) => `<path d="${d}" stroke="${ESCURO[cor] || cor}" stroke-width="${w + 3}"/><path d="${d}" stroke="${cor}" stroke-width="${w}"/><path d="${d}" stroke="#fff" stroke-opacity=".42" stroke-width="${w * .26}" transform="translate(-1 -1.500)"/>`;
+const VERDE = '#F3EFD2', ESCURO = { '#F3EFD2': '#B9B48E', '#E69033': '#A8621A' };
 
 // Lugares dentro do carrinho: [x, y, tamanho, giro]. Primeiro o fundo do cesto, depois o que aparece por cima.
 const LUGARES = [
@@ -22,12 +22,12 @@ export function carrinho(imgs = [], cls = '') {
   return `<svg class="carrinho ${cls}" viewBox="8 -24 336 284" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">
     <ellipse class="chao" cx="172" cy="246" rx="138" ry="11"/>
     <g class="cc">${itens}
-      <path d="${grade}M47 128H262M55 156H254" stroke="${TINTA}" stroke-width="3"/>
+      <path d="${grade}M47 128H262M55 156H254" stroke="#FFFBD6" stroke-opacity=".85" stroke-width="2.600"/>
       ${tubo('M36 100L62 184H246L272 96', VERDE, 7)}
       ${tubo('M272 96L292 44Q296 32 308 32', VERDE, 8)}
       ${tubo('M246 184L258 210', VERDE, 7)}${tubo('M62 184L82 212H262', VERDE, 7)}
-      ${tubo('M30 100L274 92', '#D5511F', 9)}${tubo('M306 33L334 28', '#D5511F', 11)}
-      ${[[96, 230], [246, 230]].map(([x, y]) => `<g class="roda"><circle cx="${x}" cy="${y}" r="15" fill="#4A4A44" stroke="${TINTA}" stroke-width="5"/><circle cx="${x}" cy="${y}" r="5" fill="#FFFBD6"/><path d="M${x} ${y - 9}v3" stroke="#FFFBD6" stroke-width="3"/></g>`).join('')}
+      ${tubo('M30 100L274 92', '#E69033', 9)}${tubo('M306 33L334 28', '#E69033', 11)}
+      ${[[96, 230], [246, 230]].map(([x, y]) => `<g class="roda"><circle cx="${x}" cy="${y}" r="15" fill="#2B3A33" stroke="#10201A" stroke-width="4"/><circle cx="${x}" cy="${y}" r="6" fill="#E69033"/><path d="M${x} ${y - 9}v3" stroke="#FFFBD6" stroke-width="3"/></g>`).join('')}
     </g></svg>`;
 }
 export const imagensDe = (itens, prod, cat) => itens.map(it => {
@@ -36,9 +36,7 @@ export const imagensDe = (itens, prod, cat) => itens.map(it => {
 });
 
 // Fachada pequena, no lugar da bolinha de cor do mercado
-export const loja = (cor, t = 30) => { const c = corOk(cor); return `<svg class="loja" viewBox="0 0 32 30" width="${t}" height="${t * 30 / 32}" aria-hidden="true" stroke="${TINTA}" stroke-width="2" stroke-linejoin="round"><path d="M5 13h22v15H5z" fill="#FFFBD6"/><path d="M18 18h5v10h-5z" fill="${c}"/><path d="M8.500 18h6v5h-6z" fill="#BFE0D2"/><path d="M5 2h22l3 9a3.500 3.500 0 0 1-7 0 3.500 3.500 0 0 1-7 0 3.500 3.500 0 0 1-7 0 3.500 3.500 0 0 1-7 0z" fill="${c}"/><path d="M10.500 2L9 11a3.500 3.500 0 0 0 7 0V2zM21.500 2L23 11a3.500 3.500 0 0 0 7 0L27 2z" fill="#FFFBD6"/></svg>`; };
-export const toldo = cor => `<span class="toldo" style="--m:${corOk(cor)}" aria-hidden="true"></span>`;
-
+export const loja = (cor, t = 30) => { const c = corOk(cor); return `<svg class="loja" viewBox="0 0 32 30" width="${t}" height="${t * 30 / 32}" aria-hidden="true"><path d="M5 13h22v15H5z" fill="#F0E6BC"/><path d="M18 18h5v10h-5z" fill="${c}"/><path d="M8.500 18h6v5h-6z" fill="#BFE0D2"/><path d="M5 2h22l3 9a3.500 3.500 0 0 1-7 0 3.500 3.500 0 0 1-7 0 3.500 3.500 0 0 1-7 0 3.500 3.500 0 0 1-7 0z" fill="${c}"/><path d="M10.500 2L9 11a3.500 3.500 0 0 0 7 0V2zM21.500 2L23 11a3.500 3.500 0 0 0 7 0L27 2z" fill="#F0E6BC"/></svg>`; };
 // Preço de etiqueta: R$ pequeno, reais grandes, centavos no alto
 export function preco(v, sufixo = '') {
   if (v == null || isNaN(v)) return '<span class="pz vz">—</span>';
@@ -47,5 +45,3 @@ export function preco(v, sufixo = '') {
 }
 // Nome do corredor (categoria)
 export const placa = (c, n) => `<h2 class="placa">${esc(c.nome)}${n ? `<span>${n}</span>` : ''}</h2>`;
-// Fundo de quadrinho: raios girando devagar e retícula
-export const raios = '<div class="raios" aria-hidden="true"></div><div class="pontos" aria-hidden="true"></div>';

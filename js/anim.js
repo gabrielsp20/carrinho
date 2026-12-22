@@ -4,7 +4,7 @@ import { preco } from './arte.js';
 const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Ordem das telas para saber se o movimento é "para frente" ou "voltando"
-const ABAS = new Set(['inicio', 'lista', 'catalogo', 'precos', 'compras']);
+const ABAS = new Set(['lista', 'catalogo', 'precos', 'compras', 'mais']);
 let pilha = [];
 
 export function direcao(hash, nome) {
@@ -17,7 +17,7 @@ export function direcao(hash, nome) {
   return d;
 }
 
-const CASCATA = '.row, .prod, .mcard, .opcao, .lc-row, .cartao, .reg, .placa, .sec-t, .cupom, .tile, .disco, .merc, .bloco, .top1';
+const CASCATA = '.tl, .pc, .compra-c, .cartao-c, .linha-c, .row, .opcao, .lc-row, .mc, .tit, .caixa';
 
 // Chamada depois de desenhar uma tela nova (navegação)
 let tChegou;
@@ -30,7 +30,7 @@ export function animarTela(app, d) {
   if (d !== 'tras' && d !== 'capa') {
     let i = 0;
     app.querySelectorAll(CASCATA).forEach(el => {
-      if (el.closest('.nav, .sheet') || i > 16) return;
+      if (el.closest('.nav, .sheet') || i > 20) return;
       if (el.getBoundingClientRect().top > innerHeight + 40) return;
       el.style.setProperty('--i', i++);
       el.classList.add('surge');
@@ -105,5 +105,12 @@ export function cascataSheet(sh) {
 export function pulsar(el, cls = 'pulso') {
   if (!el || calmo()) return;
   el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
-  setTimeout(() => el.classList.remove(cls), 600);
+  setTimeout(() => el.classList.remove(cls), 800);
 }
+
+// ---------- Vida: de tempos em tempos, um produto da vitrine dá um pulinho
+setInterval(() => {
+  if (document.hidden || calmo() || document.querySelector('.sheet-wrap, .leitor, .dlg-wrap, .voa, .picote')) return;
+  const vis = [...document.querySelectorAll('.tl:not(.mais) > img, .pc > img')].filter(i => { const r = i.getBoundingClientRect(); return r.top > 60 && r.bottom < innerHeight - 90; });
+  pulsar(vis[Math.floor(Math.random() * vis.length)], 'pula');
+}, 2600);
