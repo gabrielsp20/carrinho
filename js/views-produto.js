@@ -1,7 +1,7 @@
 // Telas: Catálogo, Produto (histórico e gráfico), Cadastro/edição de produto, registro manual de preço.
 import { pulsar } from './anim.js';
 import { loja, preco, preco as etq } from './arte.js';
-import { S, put, del, delMany } from './db.js';
+import { S, put, putMany, del, delMany } from './db.js';
 import { esc, brl, num, fmtD, fmtDL, today, parseNum, norm, rotuloTam, UNIDADES, comprimirImagem, corOk, unidadeBase, daysBetween, MESES } from './util.js';
 import { prod, merc, cat, catsOrdenadas, mercadosOrdenados, precosDe, ultimosPorMercado, unitario, compraAberta, produtoPorCodigo, grupoDe, variacao , trocasDe, trocasPara, MOTIVOS_TROCA } from './logic.js';
 import { ICON, thumb, navBar, cabecalho, abrirSheet, fecharSheet, toast, confirmar, topoSimples, ponto, chipPct, vazio, teclado } from './ui.js';
@@ -335,7 +335,13 @@ export function viewProdutoForm(el, id, qs) {
       alvo: parseNum(f.alvo.value) || null, criado: novo ? Date.now() : (prod(id)?.criado || Date.now())
     };
     delete obj._imagemUrl; delete obj._minha;
+    const velho = novo ? null : prod(id), eraPadrao = velho && !velho.granel && !granel && (velho.tam || 1) == 1 && (velho.un || 'un') === 'un';
     const salvo = put('produtos', obj);
+    // O tamanho real chegou depois do preço: os registros antigos, guardados como "1 un", passam a valer para ele
+    if (eraPadrao && (salvo.tam !== 1 || salvo.un !== 'un')) {
+      const regs = S.precos.filter(r => r.produtoId === salvo.id && (r.tam ?? 1) == 1 && (r.un || 'un') === 'un');
+      if (regs.length) putMany('precos', regs.map(r => ({ ...r, tam: salvo.tam, un: salvo.un })));
+    }
     if (mostrarPreco) {
       const pr = parseNum(f.preco?.value);
       if (pr) put('precos', { produtoId: salvo.id, mercadoId: midPreco, preco: pr, data: today(), tam: salvo.tam, un: salvo.un, promo: !!f.promo?.checked, ts: Date.now() });

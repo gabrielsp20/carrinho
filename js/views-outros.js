@@ -82,7 +82,7 @@ export function viewMais(el) {
       <button class="lc-row" id="bkp">${ICON.nuvem}<span class="row-txt"><b>Backup completo</b><small>salvar ou restaurar um arquivo</small></span>${ICON.seta}</button>
     </div></section>
     <button class="btn perigo-txt" id="apagar">Apagar todos os dados</button>
-    <p class="mini centro">Carrinho, versão 4.1</p>
+    <p class="mini centro">Carrinho, versão 4.2</p>
   </main>
   ${navBar('mais')}`;
   el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => sheetMercado(b.dataset.m === 'novo' ? null : b.dataset.m, () => viewMais(el)));
