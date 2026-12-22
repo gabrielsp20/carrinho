@@ -1,5 +1,6 @@
 // Telas: Lista (o que falta em casa) e Adicionar (busca, sugestões, genéricos).
 import { pulsar } from './anim.js';
+import { carrinho, imagensDe, loja, toldo, preco, placa } from './arte.js';
 import { S, put, del } from './db.js';
 import { esc, brl, num, fmtD, fmtDataLonga, today, norm, parseNum, rotuloTam } from './util.js';
 import { prod, cat, catsOrdenadas, compraAberta, melhorDoItem, categoriaDoItem, buscarProdutos, maisComprados, produtosDoGrupo, grupoDe, merc, ultimoEm, precosDe } from './logic.js';
@@ -30,24 +31,24 @@ export function viewLista(el) {
     const b = melhorDoItem(it);
     const granel = p ? p.granel : false;
     const qtd = granel ? num(it.qtd, 3) + ' kg' : num(it.qtd, 0) + (it.qtd == 1 ? ' unidade' : ' unidades');
-    const sub = p ? [rotuloTam(p), qtd].filter(Boolean).join(' · ') : qtd;
+    const sub = p ? [rotuloTam(p), qtd].filter(Boolean).join(', ') : qtd;
     return `<button class="row" data-item="${esc(it.id)}">
       ${thumbItem(it, p)}
-      <span class="row-txt"><b>${esc(nomeItem(it))}</b><small>${esc(sub)}${!p ? ' · <em class="tag">qualquer marca</em>' : ''}</small></span>
-      <span class="row-dir">${b ? `<b>${brl(b.rec.preco)}${b.produto?.granel ? '/kg' : ''}</b><small>${esc(b.mercado.nome.split(' ')[0] === 'Mercado' ? b.mercado.nome.replace('Mercado ', '') : b.mercado.nome)} · ${fmtD(b.rec.data)}</small>` : `<small class="mudo">sem preço</small>`}</span>
+      <span class="row-txt"><b>${esc(nomeItem(it))}</b><small>${esc(sub)}${!p ? ', <em class="tag">qualquer marca</em>' : ''}</small></span>
+      <span class="row-dir">${b ? `${preco(b.rec.preco, b.produto?.granel ? '/kg' : '')}<small>${fmtD(b.rec.data)}, ${esc(b.mercado.nome.replace(/^Mercado /, ''))}</small>` : `<small class="mudo">sem preço</small>`}</span>
     </button>`;
   };
 
   el.innerHTML = `
   <header class="band">
-    <div class="band-l1"><h1>Minha lista</h1><span class="band-data">${esc(fmtDataLonga(today()))}</span></div>
-    <span class="band-sub">${itens.length ? itens.length + (itens.length > 1 ? ' itens para comprar' : ' item para comprar') : 'Nada na lista ainda'}</span>
-    ${aberta ? `<a class="btn pri big" href="#/compra">${ICON.carrinho} Continuar compra · ${esc(merc(aberta.mercadoId)?.nome || '')}</a>`
-      : `<a class="btn pri big" href="#/nova-compra">${ICON.carrinho} Começar compra</a>`}
+    <div class="band-l1"><h1>Minha lista</h1>${itens.length ? `<span class="band-data">${itens.length} ${itens.length > 1 ? 'itens' : 'item'}</span>` : ''}</div>
+    <div class="cena ${itens.length ? '' : 'vazia'}">${carrinho(imagensDe(itens, prod, cat))}</div>
+    ${aberta ? `<a class="btn pri big" href="#/compra">Continuar no ${esc(merc(aberta.mercadoId)?.nome || 'mercado')}</a>`
+      : `<a class="btn pri big" href="#/nova-compra">Começar compra</a>`}
   </header>
   <div class="conteudo com-nav">
-    ${itens.length ? grupos.map(g => `<section class="grupo"><h2 class="grupo-t">${ponto(g.c.cor, 'qd')}${esc(g.c.nome)} <span>${g.itens.length}</span></h2>${g.itens.map(linha).join('')}</section>`).join('')
-      : vazio('Lista vazia', 'Anote aqui o que está faltando em casa.', `<a class="btn verde" href="#/adicionar/lista">${ICON.mais1} Adicionar item</a>`)}
+    ${itens.length ? grupos.map(g => `<section class="grupo">${placa(g.c, g.itens.length)}${g.itens.map(linha).join('')}</section>`).join('')
+      : vazio('O que está faltando em casa?', '', `<a class="btn verde" href="#/adicionar/lista">${ICON.mais1} Adicionar item</a>`, false)}
   </div>
   <a class="fab" href="#/adicionar/lista" aria-label="Adicionar item">${ICON.mais1}</a>
   ${navBar('lista')}`;
@@ -107,12 +108,12 @@ export function viewAdicionar(el, ctx) {
     const genericos = [...grupos.values()].filter(g => produtosDoGrupo(g).length > 1);
     const exato = q && S.produtos.some(p => norm(p.nome) === norm(q) || norm(grupoDe(p)) === norm(q));
     res.innerHTML = `
-      ${genericos.length && !naCompra ? `<h2 class="sec-t">Qualquer marca</h2>${genericos.map(g => `<div class="row"><span class="th ph">${esc(g.slice(0, 2).toUpperCase())}</span><span class="row-txt"><b>${esc(g)}</b><small>${produtosDoGrupo(g).length} produtos · você escolhe no mercado</small></span><button class="add" data-gen="${esc(g)}" aria-label="Pôr ${esc(g)} na lista">+</button></div>`).join('')}` : ''}
+      ${genericos.length && !naCompra ? `<h2 class="sec-t">Qualquer marca</h2>${genericos.map(g => `<div class="row">${thumbItem({ nome: g, categoriaId: produtosDoGrupo(g)[0]?.categoriaId })}<span class="row-txt"><b>${esc(g)}</b><small>${produtosDoGrupo(g).length} opções, escolha no mercado</small></span><button class="add" data-gen="${esc(g)}" aria-label="Pôr ${esc(g)} na lista">+</button></div>`).join('')}` : ''}
       <h2 class="sec-t">${q ? 'Do seu catálogo' : (achados.length ? 'Mais comprados' : '')}</h2>
       ${achados.map(p => {
         const u = precosDe(p.id).at(-1);
         const tem = jaTem(p);
-        return `<div class="row"><a class="row-link" href="#/produto/${esc(p.id)}">${thumb(p)}<span class="row-txt"><b>${esc(p.nome)}${p.marca ? ' <span class="marca">' + esc(p.marca) + '</span>' : ''}</b><small>${esc(rotuloTam(p))}${u ? ' · últ. ' + brl(u.preco) + ' · ' + esc(merc(u.mercadoId)?.nome || '') : ''}</small></span></a>
+        return `<div class="row"><a class="row-link" href="#/produto/${esc(p.id)}">${thumb(p)}<span class="row-txt"><b>${esc(p.nome)}${p.marca ? ' <span class="marca">' + esc(p.marca) + '</span>' : ''}</b><small>${esc([rotuloTam(p), u && brl(u.preco) + ' no ' + (merc(u.mercadoId)?.nome || '')].filter(Boolean).join(', '))}</small></span></a>
         <button class="add ${tem ? 'on' : ''}" data-p="${esc(p.id)}" aria-label="${tem ? 'Já adicionado' : 'Adicionar ' + esc(p.nome)}">${tem ? (naCompra ? 'No carrinho' : 'Na lista') : '+'}</button></div>`;
       }).join('')}
       ${q && !exato ? `<button class="row novo-gen" data-novo="${esc(q)}">${ICON.mais1}<span class="row-txt"><b>${naCompra ? 'Pegar' : 'Anotar'} “${esc(q)}”</b><small>${naCompra ? 'sem cadastrar produto agora' : 'qualquer marca, você define no mercado'}</small></span></button>` : ''}

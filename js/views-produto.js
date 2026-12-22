@@ -1,5 +1,6 @@
 // Telas: Catálogo, Produto (histórico e gráfico), Cadastro/edição de produto, registro manual de preço.
 import { pulsar } from './anim.js';
+import { loja, preco, preco as etq, placa } from './arte.js';
 import { S, put, del, delMany } from './db.js';
 import { esc, brl, num, fmtD, fmtDL, today, parseNum, norm, rotuloTam, UNIDADES, comprimirImagem, corOk, unidadeBase, daysBetween, MESES } from './util.js';
 import { prod, merc, cat, catsOrdenadas, mercadosOrdenados, precosDe, ultimosPorMercado, unitario, compraAberta, produtoPorCodigo, grupoDe, variacao , trocasDe, trocasPara, MOTIVOS_TROCA } from './logic.js';
@@ -33,11 +34,13 @@ export function viewCatalogo(el) {
     const lista = S.produtos.filter(p => (filtroCat === 'todos' || p.categoriaId === filtroCat) && (!q || norm([p.nome, p.marca, p.grupo, p.codigo].join(' ')).includes(q)))
       .sort((a, b) => a.nome.localeCompare(b.nome, 'pt-BR'));
     if (!S.produtos.length) { grade.innerHTML = vazio('Nenhum produto ainda', 'Cadastre os produtos que você costuma comprar.', `<a class="btn verde" href="#/produto-form/novo">${ICON.mais1} Cadastrar produto</a>`); return; }
-    grade.innerHTML = lista.length ? `<div class="grade">${lista.map(p => {
-      const m = ultimosPorMercado(p.id)[0];
-      return `<a class="card-p" href="#/produto/${esc(p.id)}">${thumb(p, 'th-g')}<span class="card-txt"><b>${esc(p.nome)}</b><small>${esc([p.marca, rotuloTam(p)].filter(Boolean).join(' · '))}</small>
-        <span class="card-preco">${m ? `<b>${brl(m.rec.preco)}</b><small>${esc(m.mercado.nome)}</small>` : '<small class="mudo">sem preço</small>'}</span></span></a>`;
-    }).join('')}</div>` : `<p class="mudo centro">Nada encontrado.</p>`;
+    if (!lista.length) { grade.innerHTML = `<p class="centro">Nenhum produto com esse nome.</p>`; return; }
+    const colunas = innerWidth >= 520 ? 4 : 3;
+    const cel = p => { const m = ultimosPorMercado(p.id)[0];
+      return `<a class="prod" href="#/produto/${esc(p.id)}">${thumb(p, 'th-g')}<span class="beiral"><span class="etq">${m ? preco(m.rec.preco) : '<span class="sem">sem preço</span>'}<small>${esc(p.nome)}</small></span></span></a>`; };
+    const bloco = (c, ps) => `<section class="gondola">${placa(c, ps.length)}<div class="prateleiras">${ps.map(cel).join('')}${'<span class="prod" aria-hidden="true"><span class="th-g"></span><span class="beiral"></span></span>'.repeat((colunas - ps.length % colunas) % colunas)}</div></section>`;
+    const todas = catsOrdenadas(), sem = lista.filter(p => !cat(p.categoriaId));
+    grade.innerHTML = todas.map(c => [c, lista.filter(p => p.categoriaId === c.id)]).filter(([, ps]) => ps.length).map(([c, ps]) => bloco(c, ps)).join('') + (sem.length ? bloco({ nome: 'Sem categoria', cor: '#8C8C7A' }, sem) : '');
   };
   el.querySelector('#q').oninput = e => { buscaCat = e.target.value; desenhar(); };
   el.querySelector('#cats').onclick = e => { const b = e.target.closest('[data-c]'); if (!b) return; filtroCat = b.dataset.c; el.querySelectorAll('#cats .chip').forEach(x => x.classList.toggle('on', x === b)); desenhar(); };
@@ -77,7 +80,7 @@ export function viewProduto(el, id) {
   const ub = unidadeBase(p.granel ? 'kg' : p.un);
   el.innerHTML = `
   <div class="pagina com-nav">
-    <div class="hero" style="background:color-mix(in srgb, ${corOk(c?.cor || '#D3C287')} 22%, var(--card))">
+    <div class="hero">
       <a class="ib flut esq" href="#/catalogo" data-voltar aria-label="Voltar">${ICON.voltar}</a>
       <a class="ib flut dir" href="#/produto-form/${esc(id)}" aria-label="Editar produto">${ICON.editar}</a>
       ${p.foto ? `<img src="${esc(p.foto)}" alt="${esc(p.nome)}">` : `<img class="ilu-hero" src="${ilustracaoDe((p.grupo || p.nome) + ' ' + p.nome, c?.nome)}" alt="">`}
@@ -85,7 +88,7 @@ export function viewProduto(el, id) {
     <div class="pad col">
       <div class="col-p">
         <h1 class="titulo">${esc(p.nome)}</h1>
-        <span class="sub">${esc([p.marca, rotuloTam(p), c?.nome].filter(Boolean).join(' · '))}</span>
+        <span class="sub">${esc([p.marca, rotuloTam(p)].filter(Boolean).join(', '))}</span>
         ${mudou ? `<span class="alerta-emb">Embalagem mudou: ${esc(mudou)}</span>` : ''}
         ${p.alvo ? `<span class="mini">${ICON.sino} Preço-alvo: ${brl(p.alvo)}</span>` : ''}
       </div>
@@ -93,11 +96,11 @@ export function viewProduto(el, id) {
         <button class="btn pri" id="lista" ${naLista ? 'disabled' : ''}>${naLista ? 'Já está na lista' : 'Pôr na lista'}</button>
         <button class="btn contorno" id="reg">Registrar preço</button>
       </div>
-      ${porM.length ? `<section><h2 class="sec-t">Último preço em cada mercado</h2>
-        ${porM.map((x, i) => `<div class="mcard ${i === 0 && porM.length > 1 ? 'melhor' : ''}">${ponto(x.mercado.cor)}
-          <span class="row-txt"><b>${esc(x.mercado.nome)}${i === 0 && porM.length > 1 ? ' <span class="selo">mais barato</span>' : ''}</b>
-          <small>${fmtDL(x.rec.data)}${p.granel || p.un === 'un' && (p.tam || 1) == 1 ? '' : ' · ' + brl(x.unit) + '/' + ub}${x.rec.promo ? ' · promoção' : ''}</small></span>
-          <span class="row-dir"><b>${brl(x.rec.preco)}${p.granel ? '/kg' : ''}</b>${chipPct(x.variacao)}</span></div>`).join('')}
+      ${porM.length ? `<section><h2 class="sec-t">Onde está mais barato</h2>
+        ${porM.map((x, i) => `<div class="mcard ${i === 0 && porM.length > 1 ? 'melhor' : ''}">${loja(x.mercado.cor, 36)}
+          <span class="row-txt"><b>${esc(x.mercado.nome)}</b>
+          <small>${fmtDL(x.rec.data)}${p.granel || p.un === 'un' && (p.tam || 1) == 1 ? '' : ', ' + brl(x.unit) + '/' + ub}${x.rec.promo ? ', promoção' : ''}</small></span>
+          <span class="row-dir">${preco(x.rec.preco, p.granel ? '/kg' : '')}${chipPct(x.variacao)}</span></div>`).join('')}
       </section>` : `<p class="mudo">Nenhum preço registrado ainda.</p>`}
       ${blocoTrocas(p)}
       ${regs.length > 1 ? `<section class="cartao">
@@ -109,7 +112,7 @@ export function viewProduto(el, id) {
         <div class="legenda" id="leg"></div>
         <p class="insight" id="ins"></p>
       </section>` : ''}
-      ${regs.length ? `<section><h2 class="sec-t">Registros</h2>${regs.slice().reverse().map(r => `<div class="reg">${ponto(merc(r.mercadoId)?.cor)}<span>${fmtDL(r.data)} · ${esc(merc(r.mercadoId)?.nome || 'Mercado apagado')}${r.promo ? ' · <em class="tag">promoção</em>' : ''}${!p.granel && r.tam && r.tam !== p.tam ? ' · ' + num(r.tam, 3) + ' ' + p.un : ''}</span><b>${brl(r.preco)}</b><button class="ib peq" data-rm="${esc(r.id)}" aria-label="Apagar registro">${ICON.lixo}</button></div>`).join('')}</section>` : ''}
+      ${regs.length ? `<section><h2 class="sec-t">Registros</h2>${regs.slice().reverse().map(r => `<div class="reg">${loja(merc(r.mercadoId)?.cor, 26)}<span>${fmtDL(r.data)}, ${esc(merc(r.mercadoId)?.nome || 'Mercado apagado')}${r.promo ? ', <em class="tag">promoção</em>' : ''}${!p.granel && r.tam && r.tam !== p.tam ? ', ' + num(r.tam, 3) + ' ' + p.un : ''}</span>${preco(r.preco)}<button class="ib peq" data-rm="${esc(r.id)}" aria-label="Apagar registro">${ICON.lixo}</button></div>`).join('')}</section>` : ''}
     </div>
   </div>
   ${navBar('catalogo')}`;
@@ -147,8 +150,8 @@ function desenharGrafico(svg, el, p, regs) {
   for (const [mid, a] of porM) {
     const cor = corOk(merc(mid)?.cor);
     const nao = a.filter(r => !r.promo);
-    if (nao.length > 1) s += `<polyline${anim} fill="none" stroke="${cor}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round" points="${nao.map(r => X(t(r)).toFixed(1) + ',' + Y(val(r)).toFixed(1)).join(' ')}"/>`;
-    a.forEach(r => { s += r.promo ? `<circle${pt2()} cx="${X(t(r))}" cy="${Y(val(r))}" r="5" fill="var(--card)" stroke="${cor}" stroke-width="2.5"/>` : `<circle${pt2()} cx="${X(t(r))}" cy="${Y(val(r))}" r="3.5" fill="${cor}"/>`; });
+    if (nao.length > 1) s += `<polyline${anim} fill="none" stroke="${cor}" stroke-width="4.5" stroke-linejoin="round" stroke-linecap="round" points="${nao.map(r => X(t(r)).toFixed(1) + ',' + Y(val(r)).toFixed(1)).join(' ')}"/>`;
+    a.forEach(r => { s += r.promo ? `<circle${pt2()} cx="${X(t(r))}" cy="${Y(val(r))}" r="6" fill="var(--card)" stroke="${cor}" stroke-width="2.5"/>` : `<circle${pt2()} cx="${X(t(r))}" cy="${Y(val(r))}" r="5" fill="${cor}"/>`; });
   }
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`); svg.setAttribute('height', H);
   svg.innerHTML = s;
@@ -168,25 +171,25 @@ function desenharGrafico(svg, el, p, regs) {
 export function sheetRegistrarPreco(pid, inicial = {}) {
   const p = prod(pid); const ms = mercadosOrdenados();
   if (!ms.length) { toast('Cadastre um mercado primeiro'); go('#/mercados'); return; }
-  let mid = inicial.mercadoId || ms[0].id, preco = inicial.preco ?? null, promo = false;
+  let mid = inicial.mercadoId || ms[0].id, valor = inicial.preco ?? null, promo = false;
   abrirSheet(`
     <div class="sh-cab">${thumb(p)}<div><h2>${esc(p.nome)}</h2><small>${esc(rotuloTam(p))}</small></div></div>
-    <div class="chips rolar" id="ms">${ms.map(m => `<button class="chip ${m.id === mid ? 'on' : ''}" data-m="${esc(m.id)}">${ponto(m.cor)}${esc(m.nome)}</button>`).join('')}</div>
+    <div class="chips rolar" id="ms">${ms.map(m => `<button class="chip ${m.id === mid ? 'on' : ''}" data-m="${esc(m.id)}">${loja(m.cor, 24)}${esc(m.nome)}</button>`).join('')}</div>
     <div class="linha-campo"><span>Data</span><input type="date" id="dt" value="${today()}" max="${today()}" class="campo-data"></div>
-    <div class="visor"><span>Preço${p.granel ? ' por kg' : ''}</span><strong id="vz">${brl(preco || 0)}</strong></div>
+    <div class="visor"><span>Preço${p.granel ? ' por kg' : ''}</span><strong id="vz">${etq(valor || 0)}</strong></div>
     <label class="toggle"><input type="checkbox" id="promo"> <span>Era promoção</span></label>
     <div class="teclado" id="tec"></div>
     <button class="btn pri big" id="ok">Salvar preço</button>`, {
     alto: true,
     onMount(sh) {
       const vz = sh.querySelector('#vz');
-      const tc = teclado(sh.querySelector('#tec'), preco, v => { preco = v; vz.textContent = brl(v); });
+      const tc = teclado(sh.querySelector('#tec'), valor, v => { valor = v; vz.innerHTML = etq(v); });
       sh.querySelector('#ms').onclick = e => { const b = e.target.closest('[data-m]'); if (!b) return; mid = b.dataset.m; sh.querySelectorAll('#ms .chip').forEach(x => x.classList.toggle('on', x === b)); };
       sh.querySelector('#promo').onchange = e => promo = e.target.checked;
       sh.querySelector('#ok').onclick = () => {
-        if (!preco) { toast('Digite o preço'); return; }
+        if (!valor) { toast('Digite o preço'); return; }
         const data = sh.querySelector('#dt').value || today();
-        put('precos', { produtoId: pid, mercadoId: mid, preco, data, tam: p.granel ? 1 : p.tam, un: p.granel ? 'kg' : p.un, promo, ts: Date.now() });
+        put('precos', { produtoId: pid, mercadoId: mid, preco: valor, data, tam: p.granel ? 1 : p.tam, un: p.granel ? 'kg' : p.un, promo, ts: Date.now() });
         fecharSheet(); toast('Preço salvo');
       };
     }
@@ -218,14 +221,14 @@ export function viewProdutoForm(el, id, qs) {
   el.innerHTML = `
   ${topoSimples(novo ? 'Novo produto' : 'Editar produto', voltar)}
   <form class="conteudo form" id="f" autocomplete="off">
-    <div class="dois"><label class="btn ia" style="grid-column: 1 / -1">${ICON.camera} Tirar foto e preencher sozinho<input type="file" accept="image/*" capture="environment" hidden data-ia></label></div>
-    <label class="link-btn" style="align-self:center;margin-top:-10px">ou identificar uma foto da galeria<input type="file" accept="image/*" hidden data-ia></label>
+    <div class="dois"><label class="btn ia" style="grid-column: 1 / -1">${ICON.camera} Identificar pela foto<input type="file" accept="image/*" capture="environment" hidden data-ia></label></div>
+    <label class="link-btn" style="align-self:center;margin-top:-10px">ou usar uma foto da galeria<input type="file" accept="image/*" hidden data-ia></label>
     <div class="foto-area" id="fa">${p.foto ? `<img src="${esc(p.foto)}" alt="Foto do produto">` : '<span>Foto do produto</span>'}</div>
     <div class="dois">
       <label class="btn verde">${ICON.camera} Tirar foto<input type="file" accept="image/*" capture="environment" hidden data-foto></label>
       <label class="btn contorno">${ICON.imagem} Galeria<input type="file" accept="image/*" hidden data-foto></label>
       <button type="button" class="btn claro" id="fcod">${ICON.codigo} Pelo código</button>
-      <button type="button" class="btn claro" id="fweb">${ICON.web} Pesquisar na web</button>
+      <button type="button" class="btn claro" id="fweb">${ICON.web} Na web</button>
     </div>
     ${p.foto ? `<button type="button" class="link-btn" id="semfoto">Tirar a foto</button>` : ''}
     <label class="fld">Nome<input name="nome" required value="${esc(p.nome)}" placeholder="Ex.: Café torrado e moído"></label>
@@ -239,8 +242,8 @@ export function viewProdutoForm(el, id, qs) {
     </div>
     <label class="fld">Código de barras<span class="com-btn"><input name="codigo" inputmode="numeric" value="${esc(p.codigo || '')}" placeholder="Opcional"><button type="button" class="ib verde" id="lcod" aria-label="Ler código">${ICON.codigo}</button></span></label>
     <label class="fld">Preço-alvo<span class="com-btn"><span class="pre">R$</span><input name="alvo" inputmode="decimal" value="${p.alvo ? esc(num(p.alvo, 2)) : ''}" placeholder="Opcional: avisa quando estiver abaixo"></span></label>
-    ${mostrarPreco ? `<div class="cartao col"><span class="fld-t">Preço agora <small>· opcional</small></span>
-      <div class="chips rolar" id="pm">${ms.map(m => `<button type="button" class="chip ${m.id === midPreco ? 'on' : ''}" data-m="${esc(m.id)}">${ponto(m.cor)}${esc(m.nome)}</button>`).join('')}</div>
+    ${mostrarPreco ? `<div class="cartao col"><span class="fld-t">Preço agora <small>opcional</small></span>
+      <div class="chips rolar" id="pm">${ms.map(m => `<button type="button" class="chip ${m.id === midPreco ? 'on' : ''}" data-m="${esc(m.id)}">${loja(m.cor, 24)}${esc(m.nome)}</button>`).join('')}</div>
       <span class="com-btn"><span class="pre">R$</span><input name="preco" inputmode="decimal" placeholder="0,00"></span>
       <label class="toggle"><input type="checkbox" name="promo"> <span>Era promoção</span></label></div>` : ''}
     ${!novo ? `<button type="button" class="btn perigo-txt" id="apagar">${ICON.lixo} Apagar produto</button>` : ''}
@@ -368,8 +371,8 @@ function blocoTrocas(p) {
   if (!saiu.length && !entrou.length) return '';
   const contar = l => Object.keys(MOTIVOS_TROCA).map(k => [k, l.filter(x => x.motivo === k).length]).filter(([, n]) => n);
   const vez = n => n + (n === 1 ? ' vez' : ' vezes');
-  const linhas = (l, titulo) => !l.length ? '' : `<div class="trocas-l"><b>${titulo}</b><span class="chips wrap">${contar(l).map(([k, n]) => `<span class="chip claro">${MOTIVOS_TROCA[k]} · ${n}</span>`).join('')}</span>
-    <small class="mudo">${l.slice(0, 3).map(x => { return esc(fmtDL(x.compra.data)) + ' · ' + esc((l === saiu ? prod(x.item.produtoId)?.nome : prod(x.item.troca.de)?.nome) || '?'); }).join('<br>')}</small></div>`;
+  const linhas = (l, titulo) => !l.length ? '' : `<div class="trocas-l"><b>${titulo}</b><span class="chips wrap">${contar(l).map(([k, n]) => `<span class="chip claro">${MOTIVOS_TROCA[k]} ${n}</span>`).join('')}</span>
+    <small class="mudo">${l.slice(0, 3).map(x => { return esc(fmtDL(x.compra.data)) + ', ' + esc((l === saiu ? prod(x.item.produtoId)?.nome : prod(x.item.troca.de)?.nome) || '?'); }).join('<br>')}</small></div>`;
   return `<section class="cartao col-p"><h2 class="sec-t forte" style="margin:0">Trocas de marca</h2>
     ${linhas(saiu, 'Você levou outra no lugar desta: ' + vez(saiu.length))}
     ${linhas(entrou, 'Você levou esta no lugar da de sempre: ' + vez(entrou.length))}</section>`;

@@ -56,7 +56,7 @@ export function precoUnit(preco, tam, un) {
 export function rotuloTam(p) {
   if (!p) return '';
   if (p.granel) return 'por kg';
-  if (!p.tam) return '';
+  if (!p.tam || (p.un === 'un' && Number(p.tam) === 1)) return '';
   return num(p.tam, 3) + ' ' + p.un;
 }
 export function rotuloQtd(qtd, p) {

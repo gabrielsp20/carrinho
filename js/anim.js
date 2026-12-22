@@ -1,3 +1,4 @@
+import { preco } from './arte.js';
 // Animações do app: entrada das telas, listas em cascata, números que contam,
 // barras que crescem e destaque do que acabou de mudar. Tudo curto e discreto.
 const calmo = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -16,7 +17,7 @@ export function direcao(hash, nome) {
   return d;
 }
 
-const CASCATA = '.row, .card-p, .mcard, .opcao, .lc-row, .cartao, .reg, .grupo-t, .sec-t, .resumo, .compara, .tile, .vazio > *';
+const CASCATA = '.row, .prod, .mcard, .opcao, .lc-row, .cartao, .reg, .placa, .sec-t, .cupom, .tile, .fachada';
 
 // Chamada depois de desenhar uma tela nova (navegação)
 let tChegou;
@@ -61,6 +62,8 @@ export function animarMudanca(app) {
       else if (!antes.has(id) && antes.size) el.classList.add('entrou');
     });
   }
+  const ci = app.querySelectorAll('.carrinho .ci'), antesCi = memoria.get('ci') || 0;
+  if (!calmo()) ci.forEach(el => { if (Number(el.style.getPropertyValue('--k')) >= antesCi) el.classList.add('cai'); });
   lembrar(app);
 }
 
@@ -69,23 +72,23 @@ function lembrar(app) {
   memoria.clear();
   app.querySelectorAll('.kpi').forEach((k, i) => memoria.set('kpi' + i, lerValor(k.dataset.fim ?? k.textContent)));
   app.querySelectorAll('.barra i').forEach((b, i) => memoria.set('barra' + i, b.style.width));
+  memoria.set('ci', app.querySelectorAll('.carrinho .ci').length);
   memoria.set('ids', new Set([...app.querySelectorAll('[data-item], [data-it]')].map(el => el.dataset.item || el.dataset.it)));
   memoria.set('pegos', new Set([...app.querySelectorAll('.pego[data-it]')].map(el => el.dataset.it)));
 }
 
 // ---------- Números que contam (R$ 1.234,56)
 const lerValor = t => { const m = String(t).match(/-?[\d.]+,\d{2}/); return m ? Number(m[0].replace(/\./g, '').replace(',', '.')) : null; };
-const fmt = v => 'R$ ' + v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
 function contar(el, de) {
-  const texto = el.textContent, fim = lerValor(texto);
+  const texto = el.innerHTML, fim = lerValor(el.textContent);
   if (fim == null || de == null || Math.abs(fim - de) < 0.005) return;
-  el.dataset.fim = texto;
+  el.dataset.fim = fim.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const ini = performance.now(), dur = Math.min(700, 320 + Math.abs(fim - de) / 4);
   const passo = agora => {
     if (!el.isConnected) return;
     const t = Math.min(1, (agora - ini) / dur), e = 1 - Math.pow(1 - t, 3);
-    el.textContent = t < 1 ? fmt(de + (fim - de) * e) : texto;
+    el.innerHTML = t < 1 ? preco(de + (fim - de) * e) : texto;
     if (t < 1) requestAnimationFrame(passo); else delete el.dataset.fim;
   };
   requestAnimationFrame(passo);

@@ -1,4 +1,5 @@
 // Telas: Preços (subiu/caiu, mercado mais barato), Compras (histórico), Mais (mercados, categorias, conta, dados).
+import { loja, toldo, preco } from './arte.js';
 import { S, put, del, delMany, putMany, info, temNuvem, exportarTudo, importarTudo, apagarTudo, sair } from './db.js';
 import { esc, brl, num, fmtD, fmtDL, today, norm, parseNum, uid, corOk, PALETA_MERCADOS, MESES, MESES_LONGO, baixarArquivo, rotuloTam, ymd, parseYmd } from './util.js';
 import { prod, merc, cat, catsOrdenadas, mercadosOrdenados, compraAberta, comprasFechadas, indiceMercados, variacao, precosDe, unitario, abaixoDoAlvo } from './logic.js';
@@ -28,17 +29,14 @@ export function viewPrecos(el) {
   el.innerHTML = `
   <header class="band">
     <div class="band-l1"><h1>Preços</h1></div>
-    <h2 class="band-h2">Qual mercado sai mais barato</h2>
-    ${ind.lista.length >= 2 ? `<div class="barras">${ind.lista.map((x, i) => `<div class="barra-m"><div class="barra-t"><span>${esc(x.mercado.nome)}</span><span>${i === 0 ? 'o mais barato' : '+' + x.pct.toFixed(1).replace('.', ',') + '%'}</span></div>
-      <div class="barra-f"><i style="width:${Math.round(60 + x.pct / max * 40)}%;background:${corOk(x.mercado.cor)}"></i></div></div>`).join('')}
-      <small class="band-nota">Comparando ${ind.comuns} produtos com preço recente em mais de um mercado</small></div>`
-    : `<p class="band-nota">Aparece quando você tiver preço do mesmo produto em pelo menos dois mercados.</p>`}
+    ${ind.lista.length >= 2 ? `<div class="rua">${ind.lista.map((x, i) => `<div class="fachada ${i ? '' : 'melhor'}">${toldo(x.mercado.cor)}<div><b>${esc(x.mercado.nome)}</b><strong>${i ? '+' + x.pct.toFixed(1).replace('.', ',') + '%' : 'mais barato'}</strong></div></div>`).join('')}</div>`
+    : `<p class="band-nota">Compre o mesmo produto em dois mercados para ver qual sai mais barato.</p>`}
   </header>
   <div class="conteudo com-nav">
-    ${linhas.length ? `<div class="seg abas">${abas.map(([k, t, n]) => `<button data-aba="${k}" class="${abaPrecos === k ? 'on' : ''}">${t} · ${n}</button>`).join('')}</div>
-      ${mostrar.map(({ p, v, serie }) => `<a class="row" href="#/produto/${esc(p.id)}">${thumb(p)}<span class="row-txt"><b>${esc(p.nome)}</b><small>${esc(merc(v.last.mercadoId)?.nome || '')} · ${fmtD(v.last.data)}</small></span>
-        ${serie.length > 1 ? `<svg class="spark" viewBox="0 0 54 26" aria-hidden="true"><polyline pathLength="1" points="${spark(serie)}" class="${v.pct > 0.05 ? 'subiu' : v.pct < -0.05 ? 'caiu' : 'igual'}"/></svg>` : ''}
-        <span class="row-dir"><b>${brl(v.last.preco)}</b>${v.pct != null ? chipPct(v.pct) : '<span class="pct novo">novo</span>'}</span></a>`).join('')}`
+    ${linhas.length ? `<div class="seg abas">${abas.map(([k, t, n]) => `<button data-aba="${k}" class="${abaPrecos === k ? 'on' : ''}">${t}<b>${n}</b></button>`).join('')}</div>
+      ${mostrar.map(({ p, v, serie }) => `<a class="row" href="#/produto/${esc(p.id)}">${thumb(p)}<span class="row-txt"><b>${esc(p.nome)}</b><small>${esc(merc(v.last.mercadoId)?.nome || '')}, ${fmtD(v.last.data)}</small></span>
+        ${serie.length > 1 ? `<svg class="spark" viewBox="-3 -3 60 32" aria-hidden="true"><polyline pathLength="1" points="${spark(serie)}" class="${v.pct > 0.05 ? 'subiu' : v.pct < -0.05 ? 'caiu' : 'igual'}"/></svg>` : ''}
+        <span class="row-dir">${preco(v.last.preco)}${v.pct != null ? chipPct(v.pct) : '<span class="pct novo">novo</span>'}</span></a>`).join('')}`
       : vazio('Sem histórico ainda', 'Depois de registrar o mesmo produto duas vezes no mesmo mercado, a variação aparece aqui.')}
   </div>
   ${navBar('precos')}`;
@@ -61,14 +59,14 @@ export function viewCompras(el) {
   el.innerHTML = `
   <header class="band">
     <div class="band-l1"><h1>Compras</h1></div>
-    <div><span class="band-sub2">${MESES_LONGO[hoje.getMonth()]} até agora</span><strong class="kpi">${brl(atual.v)}</strong>
-    <span class="band-sub">${(n => n + (n === 1 ? ' ida' : ' idas') + ' ao mercado')((porMes.get(atual.k) || []).length)}${anterior.v ? ` · <span class="destaque">${brl(Math.abs(dif))} ${dif <= 0 ? 'a menos' : 'a mais'} que ${MESES_LONGO[(hoje.getMonth() + 11) % 12].toLowerCase()}</span>` : ''}</span></div>
-    <div class="colunas">${meses.map((m, i) => `<div class="coluna"><small>${m.v ? Math.round(m.v) : ''}</small><i style="height:${Math.round(m.v / max * 70)}px" class="${i === 5 ? 'atual' : ''}"></i><b>${m.nome}</b></div>`).join('')}</div>
+    <div><span class="band-sub2">${MESES_LONGO[hoje.getMonth()]}</span><strong class="kpi">${preco(atual.v)}</strong>
+    ${anterior.v ? `<span class="band-sub">${brl(Math.abs(dif))} ${dif <= 0 ? 'a menos' : 'a mais'} que ${MESES_LONGO[(hoje.getMonth() + 11) % 12].toLowerCase()}</span>` : ''}</div>
+    <div class="colunas">${meses.map((m, i) => `<div class="coluna"><small>${m.v ? Math.round(m.v) : ''}</small><i style="height:${26 + Math.round(m.v / max * 92)}px" class="${i === 5 ? 'atual' : ''}"><b>${m.nome}</b></i></div>`).join('')}</div>
   </header>
   <div class="conteudo com-nav">
-    ${aberta ? `<a class="row destaque-row" href="#/compra">${ICON.carrinho}<span class="row-txt"><b>Compra em andamento</b><small>${esc(merc(aberta.mercadoId)?.nome || '')} · ${fmtDL(aberta.data)}</small></span>${ICON.seta}</a>` : ''}
+    ${aberta ? `<a class="row destaque-row" href="#/compra"><span class="row-txt"><b>Compra em andamento</b><small>${esc(merc(aberta.mercadoId)?.nome || '')}, ${fmtDL(aberta.data)}</small></span>${ICON.seta}</a>` : ''}
     ${fechadas.length ? [...porMes.entries()].map(([k, cs]) => { const [y, mm] = k.split('-'); return `<h2 class="sec-t entre"><span>${MESES_LONGO[Number(mm) - 1]} ${y}</span><span>${brl(cs.reduce((s, c) => s + totalDe(c), 0))}</span></h2>
-      ${cs.map(c => { const m = merc(c.mercadoId); const [, , d] = c.data.split('-'); return `<a class="row" href="#/compra/${esc(c.id)}"><span class="dia"><b>${d}</b><small>${MESES[Number(mm) - 1]}</small></span><span class="row-txt"><b>${ponto(m?.cor)} ${esc(m?.nome || 'Mercado apagado')}</b><small>${c.itens.length} itens</small></span><b class="valor">${brl(totalDe(c))}</b></a>`; }).join('')}`; }).join('')
+      ${cs.map(c => { const m = merc(c.mercadoId); const [, , d] = c.data.split('-'); return `<a class="row" href="#/compra/${esc(c.id)}"><span class="dia"><b>${d}</b><small>${MESES[Number(mm) - 1]}</small></span><span class="row-txt"><b>${esc(m?.nome || 'Mercado apagado')}</b><small>${c.itens.length} ${c.itens.length === 1 ? 'item' : 'itens'}</small></span><span class="valor">${preco(totalDe(c))}</span></a>`; }).join('')}`; }).join('')
       : vazio('Nenhuma compra salva', 'Para lançar compras antigas, use Começar compra e escolha “Outra” data, ou importe uma planilha em Mais.')}
   </div>
   ${navBar('compras')}`;
@@ -80,17 +78,17 @@ export function viewMais(el) {
   const qtdCompras = id => S.compras.filter(c => c.mercadoId === id && c.status !== 'aberta').length;
   const nuvem = info.modo === 'nuvem';
   el.innerHTML = `
+  <header class="band"><h1>Mais</h1></header>
   <div class="pagina com-nav"><div class="pad col">
-    <h1 class="titulo grande">Mais</h1>
     <section><h2 class="sec-t">Mercados</h2><div class="lista-card">
-      ${ms.map(m => `<button class="lc-row" data-m="${esc(m.id)}">${ponto(m.cor, 'dot g')}<span class="row-txt"><b>${esc(m.nome)}</b><small>${qtdCompras(m.id)} compras</small></span>${ICON.seta}</button>`).join('')}
+      ${ms.map(m => `<button class="lc-row" data-m="${esc(m.id)}">${loja(m.cor, 40)}<span class="row-txt"><b>${esc(m.nome)}</b><small>${qtdCompras(m.id)} ${qtdCompras(m.id) === 1 ? 'compra' : 'compras'}</small></span>${ICON.seta}</button>`).join('')}
       <button class="lc-row acao" data-m="novo">${ICON.mais1}<b>Adicionar mercado</b></button></div></section>
-    <section><h2 class="sec-t">Categorias</h2><div class="cartao chips wrap">
+    <section><h2 class="sec-t">Categorias</h2><div class="chips wrap">
       ${cs.map(c => `<button class="chip claro" data-c="${esc(c.id)}">${ponto(c.cor, 'qd')}${esc(c.nome)}</button>`).join('')}
       <button class="chip tracejado" data-c="novo">+ Nova</button></div></section>
-    <section><h2 class="sec-t">Conta</h2><div class="cartao col">
+    <section><h2 class="sec-t">Conta</h2><div class="col-p">
       ${nuvem ? `<div class="conta">${info.usuario?.foto ? `<img src="${esc(info.usuario.foto)}" alt="" referrerpolicy="no-referrer">` : `<span class="av">${esc((info.usuario?.nome || 'G')[0])}</span>`}<span class="row-txt"><b>${esc(info.usuario?.nome || 'Conta Google')}</b><small>${esc(info.usuario?.email || '')}</small></span></div>
-        <div class="status ok">${ICON.nuvem} <span>Salvo na nuvem. Funciona sem internet e envia quando voltar.</span></div>
+        <div class="status ok">${ICON.nuvem} <span>Salvo na nuvem</span></div>
         <button class="btn contorno" id="sair">Sair da conta</button>`
       : `<div class="status aviso">${ICON.nuvem} <span>${temNuvem() ? 'Entre com Google para salvar na nuvem.' : 'Modo local: os dados ficam só neste aparelho até a conta online ser ligada.'}</span></div>`}
     </div></section>
@@ -100,7 +98,7 @@ export function viewMais(el) {
       <button class="lc-row" id="bkp">${ICON.nuvem}<span class="row-txt"><b>Backup completo</b><small>salvar ou restaurar um arquivo</small></span>${ICON.seta}</button>
     </div></section>
     <button class="btn perigo-txt" id="apagar">Apagar todos os dados</button>
-    <p class="mini centro">Carrinho · versão 1.0</p>
+    <p class="mini centro">Carrinho, versão 2.0</p>
   </div></div>
   ${navBar('mais')}`;
   el.querySelectorAll('[data-m]').forEach(b => b.onclick = () => sheetMercado(b.dataset.m === 'novo' ? null : b.dataset.m, () => viewMais(el)));

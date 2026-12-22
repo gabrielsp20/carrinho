@@ -7,6 +7,8 @@ import { viewLista, viewAdicionar } from './views-lista.js';
 import { viewCatalogo, viewProduto, viewProdutoForm } from './views-produto.js';
 import { viewNovaCompra, viewCompra, viewFinalizar, viewCompraDetalhe } from './views-compra.js';
 import { viewPrecos, viewCompras, viewMais } from './views-outros.js';
+import { carrinho } from './arte.js';
+import { ilustracaoDe } from './ilustracoes.js';
 import { direcao, animarTela, animarMudanca } from './anim.js';
 
 const app = $('#app');
@@ -20,10 +22,18 @@ function rota() {
   return { nome: partes[0], arg: partes[1] ? decodeURIComponent(partes[1]) : null, qs: new URLSearchParams(query) };
 }
 
+// A barra de status do celular acompanha a cor da seção
+const COR_TELA = { lista: '#E69033', catalogo: '#0B4D2E', compra: '#0B4D2E', precos: '#AE1A22', compras: '#D3C287', mais: '#D5511F', produto: '#F3E6B0', login: '#E69033' };
+function corDaBarra(nome) {
+  const escuro = matchMedia('(prefers-color-scheme: dark)').matches;
+  $('meta[name=theme-color]').content = COR_TELA[nome] || (escuro ? '#14180F' : '#FFFDEB');
+}
+
 function desenhar(manterRolagem = false) {
   const r = rota();
   const sc = manterRolagem ? window.scrollY : null;
-  app.className = 'app tela-' + r.nome;
+  app.className = 'app tela-' + (r.nome === 'compra' && r.arg ? 'detalhe' : r.nome === 'mercados' ? 'mais' : r.nome);
+  corDaBarra(r.nome === 'compra' && r.arg ? '' : r.nome);
   switch (r.nome) {
     case 'lista': viewLista(app); break;
     case 'adicionar': viewAdicionar(app, r.arg || 'lista'); break;
@@ -97,10 +107,10 @@ function escolherProdutoParaFoto(foto) {
 
 // ---------- Tela de login
 function telaLogin(temLocal) {
-  app.className = 'app tela-login';
+  app.className = 'app tela-login'; corDaBarra('login');
   app.innerHTML = `<div class="login">
-    <div class="login-marca"><svg viewBox="0 0 240 200" width="200" height="166" aria-hidden="true">${CARRINHO_SVG}</svg><h1>Carrinho</h1><p>lista e preços</p></div>
-    <div class="login-acao"><button class="btn creme big" id="entrar"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.5z"/><path fill="#34A853" d="M12 23.5c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.4 1.1-3.9 1.1-3 0-5.5-2-6.4-4.8H1.8v3A11.5 11.5 0 0 0 12 23.5z"/><path fill="#FBBC05" d="M5.6 14.1a6.9 6.9 0 0 1 0-4.3v-3H1.8a11.5 11.5 0 0 0 0 10.3z"/><path fill="#EA4335" d="M12 4.6c1.7 0 3.2.6 4.4 1.7l3.3-3.3A11.5 11.5 0 0 0 1.8 6.8l3.8 3C6.5 6.9 9 4.6 12 4.6z"/></svg> Entrar com Google</button>
+    <div class="login-marca">${carrinho(DE_CAPA.map(n => ilustracaoDe(n)))}<h1>Carrinho</h1></div>
+    <div class="login-acao"><button class="btn verde big" id="entrar"><svg viewBox="-3 -3 30 30" width="28" height="28" aria-hidden="true"><circle cx="12" cy="12" r="15" fill="#fff"/><path fill="#4285F4" d="M23 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.2a5.3 5.3 0 0 1-2.3 3.5v2.9h3.7c2.2-2 3.4-5 3.4-8.5z"/><path fill="#34A853" d="M12 23.5c3.1 0 5.7-1 7.6-2.8l-3.7-2.9c-1 .7-2.4 1.1-3.9 1.1-3 0-5.5-2-6.4-4.8H1.8v3A11.5 11.5 0 0 0 12 23.5z"/><path fill="#FBBC05" d="M5.6 14.1a6.9 6.9 0 0 1 0-4.3v-3H1.8a11.5 11.5 0 0 0 0 10.3z"/><path fill="#EA4335" d="M12 4.6c1.7 0 3.2.6 4.4 1.7l3.3-3.3A11.5 11.5 0 0 0 1.8 6.8l3.8 3C6.5 6.9 9 4.6 12 4.6z"/></svg> Entrar com Google</button>
     <p>${temLocal ? 'Os dados que já estão neste aparelho vão para a sua conta.' : 'Seus dados ficam salvos na sua conta e aparecem em qualquer celular.'}</p></div>
   </div>`;
   $('#entrar').onclick = async () => {
@@ -108,7 +118,7 @@ function telaLogin(temLocal) {
   };
 }
 
-const CARRINHO_SVG = `<g stroke-linecap="round" stroke-linejoin="round"><g class="i1"><path d="M104 70 C100 46 90 34 78 28 M104 70 C106 46 114 32 126 24 M104 70 C104 50 104 36 104 20" stroke="#7FB069" stroke-width="7" fill="none"/></g><g class="i2"><circle cx="74" cy="60" r="20" fill="#E69033"/></g><g class="i3"><circle cx="132" cy="58" r="18" fill="#AE1A22"/></g><g class="i4"><rect x="152" y="26" width="32" height="44" rx="4" fill="#FFFBD6"/><rect x="157" y="40" width="22" height="10" rx="2" fill="#D5511F"/></g><polygon points="34,72 204,72 188,142 54,142" fill="#0B4D2E" stroke="#FFFBD6" stroke-width="6"/><path d="M78 72 L83 142 M120 72 L121 142 M162 72 L157 142 M44 106 L196 106" stroke="#FFFBD6" stroke-width="4"/><path d="M28 72 L210 72" stroke="#D5511F" stroke-width="10"/><path d="M204 72 L216 40 L236 40" stroke="#FFFBD6" stroke-width="6" fill="none"/><path d="M54 142 L62 162 L192 162" stroke="#FFFBD6" stroke-width="6" fill="none"/><circle cx="82" cy="178" r="12" fill="#FFFBD6"/><circle cx="174" cy="178" r="12" fill="#FFFBD6"/></g>`;
+export const DE_CAPA = ['Café', 'Tomate', 'Arroz', 'Banana', 'Leite', 'Alface', 'Pão', 'Laranja', 'Refrigerante', 'Macarrão', 'Detergente'];
 
 // ---------- Início
 function tirarAbertura() {

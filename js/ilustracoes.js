@@ -30,7 +30,7 @@ const ART = {
   iogurte: `<path d="M28 30h40l-4 50H32z" fill="#fff" stroke="${G}" stroke-width="3" stroke-linejoin="round"/><rect x="24" y="22" width="48" height="10" rx="3" fill="#C2577E"/><circle cx="48" cy="56" r="8" fill="#F2B8C9"/>`,
   ovo: `<rect x="14" y="50" width="68" height="26" rx="6" fill="${K}" stroke="#7A6A30" stroke-width="3"/><ellipse cx="32" cy="46" rx="10" ry="13" fill="#F6E6CF" stroke="#7A6A30" stroke-width="2"/><ellipse cx="50" cy="44" rx="10" ry="13" fill="#fff" stroke="#7A6A30" stroke-width="2"/><ellipse cx="66" cy="47" rx="9" ry="12" fill="#F6E6CF" stroke="#7A6A30" stroke-width="2"/>`,
   carne: bandeja(`<path d="M22 54c0-14 16-22 30-20s22 10 20 20-12 10-26 10-24 2-24-10z" fill="#C44A3A" stroke="#7A1E14" stroke-width="3"/><path d="M34 46c8-4 20-4 28 2" stroke="#F3C9C0" stroke-width="3" fill="none"/>`),
-  frango: `<path d="M58 22c14 0 22 14 16 26-4 8-14 10-20 8l-8 4c-6-6-8-18-2-28 4-6 8-10 14-10z" fill="#E2A15A" stroke="#8A4E14" stroke-width="3" stroke-linejoin="round"/><path d="M46 60L32 74" stroke="#F3E3C2" stroke-width="8" stroke-linecap="round"/><circle cx="28" cy="74" r="6" fill="#F3E3C2"/><circle cx="32" cy="80" r="6" fill="#F3E3C2"/>`,
+  frango: `<path d="M58 22c14 0 22 14 16 26-4 8-14 10-20 8l-8 4c-6-6-8-18-2-28 4-6 8-10 14-10z" fill="#E2A15A" stroke="#8A4E14" stroke-width="3" stroke-linejoin="round"/><path d="M46 60L32 74" stroke="#17130C" stroke-width="15" stroke-linecap="round"/><path d="M46 60L32 74" stroke="#F3E3C2" stroke-width="8" stroke-linecap="round"/><circle cx="28" cy="74" r="6" fill="#F3E3C2"/><circle cx="32" cy="80" r="6" fill="#F3E3C2"/>`,
   linguica: bandeja(`<path d="M18 52c6-14 22-14 30-6s24 8 30-6" stroke="#9E3B2A" stroke-width="12" fill="none" stroke-linecap="round"/><path d="M18 52c6-14 22-14 30-6s24 8 30-6" stroke="#C85A44" stroke-width="6" fill="none" stroke-linecap="round"/>`),
   peixe: `<path d="M14 48c14-18 44-18 58 0-14 18-44 18-58 0z" fill="#8FB3C9" stroke="${G}" stroke-width="3"/><path d="M72 48l14-12v24z" fill="#8FB3C9" stroke="${G}" stroke-width="3" stroke-linejoin="round"/><circle cx="28" cy="44" r="3" fill="${G}"/>`,
   pao: `<ellipse cx="48" cy="54" rx="32" ry="20" fill="${A}" stroke="#8A4E14" stroke-width="3"/><path d="M30 50l8-8m4 14l10-12m6 14l8-10" stroke="#8A4E14" stroke-width="3" stroke-linecap="round"/>`,
@@ -90,12 +90,20 @@ const CHAVES = [
 
 const CAT = { 'hortifruti': '_hortifruti', 'mercearia': '_mercearia', 'frios e laticinios': '_frios', 'padaria': '_padaria', 'acougue': '_acougue', 'bebidas': '_bebidas', 'limpeza': '_limpeza', 'higiene': '_higiene', 'pets': '_pets' };
 
+// Contorno preto de quadrinho em todos os desenhos, mais um brilho no canto
+const CONTORNO = /stroke="#(0B4D2E|8A6A1C|7A2A10|8A4E14|7A6A30|1E120C|6A0E12|7A1E14|7A4A1C|8A7A5A|111|C2577E|4E7FA6|6B3E22)" stroke-width="3"/g;
+function nanquim(svg) {
+  return svg.replace(/<svg /g, (m, i) => i ? m : '<svg stroke-linejoin="round" ')
+    .replace(CONTORNO, 'stroke="#17130C" stroke-width="4"')
+    .replace(/<(circle|path|ellipse|rect)([^>]*?)r="(2[4-9]|3\d)"([^>]*?)fill="([^"]+)"\/>/g, '<$1$2r="$3"$4fill="$5" stroke="#17130C" stroke-width="4"/>');
+}
+
 const cache = new Map();
 export function ilustracaoDe(nome, categoriaNome) {
   const n = ' ' + norm(nome).replace(/[^a-z0-9 ]/g, ' ') + ' ';
   let chave = null;
   for (const [k, palavras] of CHAVES) if (palavras.some(w => [' ', 's ', 'es '].some(f => n.includes(' ' + w + f)))) { chave = k; break; }
   if (!chave) chave = CAT[norm(categoriaNome)] || '_outros';
-  if (!cache.has(chave)) cache.set(chave, 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(s(ART[chave])));
+  if (!cache.has(chave)) cache.set(chave, 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(nanquim(s(ART[chave]))));
   return cache.get(chave);
 }

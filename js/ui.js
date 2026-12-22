@@ -3,6 +3,7 @@ import { esc, iniciais, corOk, brl } from './util.js';
 import { cat } from './logic.js';
 import { ilustracaoDe } from './ilustracoes.js';
 import { cascataSheet } from './anim.js';
+import { carrinho } from './arte.js';
 
 const sv = (d, extra = '') => `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" ${extra}>${d}</svg>`;
 export const ICON = {
@@ -31,26 +32,23 @@ export const ICON = {
   etiqueta: sv('<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="7.5" r="1.5"/>')
 };
 
-const TINTA = c => `color-mix(in srgb, ${corOk(c)} 20%, var(--card))`;
-
+// Foto do produto numa moldura; sem foto, o desenho fica solto
 export function thumb(p, cls = 'th') {
   const c = (p && cat(p.categoriaId)) || null;
-  const cor = c?.cor || '#D3C287';
-  if (p && p.foto) return `<span class="${cls}" style="background:${TINTA(cor)}"><img src="${esc(p.foto)}" alt="" loading="lazy"></span>`;
-  return `<span class="${cls} ilu" style="background:${TINTA(cor)}"><img src="${ilustracaoDe(p ? (p.grupo || p.nome) + ' ' + p.nome : '', c?.nome)}" alt=""></span>`;
+  if (p && p.foto) return `<span class="${cls} foto"><img src="${esc(p.foto)}" alt="" loading="lazy"></span>`;
+  return `<span class="${cls} ilu"><img src="${ilustracaoDe(p ? (p.grupo || p.nome) + ' ' + p.nome : '', c?.nome)}" alt=""></span>`;
 }
 export function thumbItem(item, p) {
   if (p) return thumb(p);
-  const c = cat(item.categoriaId);
-  return `<span class="th ilu" style="background:${TINTA(c?.cor || '#D3C287')}"><img src="${ilustracaoDe(item.nome, c?.nome)}" alt=""></span>`;
+  return `<span class="th ilu"><img src="${ilustracaoDe(item.nome, cat(item.categoriaId)?.nome)}" alt=""></span>`;
 }
 export const ponto = (cor, cls = 'dot') => `<span class="${cls}" style="background:${corOk(cor)}"></span>`;
 
 export function chipPct(v, cls = '') {
   if (v == null || isNaN(v)) return '';
   const k = Math.abs(v) < 0.05 ? 'igual' : v > 0 ? 'subiu' : 'caiu';
-  const t = Math.abs(v) < 0.05 ? '= 0%' : (v > 0 ? '↑ +' : '↓ −') + Math.abs(v).toFixed(1).replace('.', ',') + '%';
-  return `<span class="pct ${k} ${cls}">${t}</span>`;
+  if (k === 'igual') return `<span class="pct igual ${cls}">igual</span>`;
+  return `<span class="pct ${k} ${cls}"><span class="sr">${k}</span><svg viewBox="0 0 10 10" width="10" height="10" aria-hidden="true"><path d="${v > 0 ? 'M5 1l4.500 8h-9z' : 'M5 9L.5 1h9z'}" fill="currentColor"/></svg>${Math.abs(v).toFixed(1).replace('.', ',')}%</span>`;
 }
 
 // ---------- Folha inferior (sheet)
@@ -126,6 +124,6 @@ export function navBar(ativo) {
 
 export const topoSimples = (titulo, voltar = '#/lista', extra = '') => `<header class="topo"><a class="ib" href="${voltar}" data-voltar aria-label="Voltar">${ICON.voltar}</a><h1>${esc(titulo)}</h1>${extra}</header>`;
 
-export const vazio = (titulo, texto = '', acao = '') => `<div class="vazio"><svg viewBox="0 0 240 200" width="150" height="125" aria-hidden="true"><g stroke-linecap="round" stroke-linejoin="round"><polygon points="34,72 204,72 188,142 54,142" fill="none" stroke="currentColor" stroke-width="6"/><path d="M78 72 L83 142 M120 72 L121 142 M162 72 L157 142 M44 106 L196 106" stroke="currentColor" stroke-width="4"/><path d="M28 72 L210 72" stroke="var(--laranja)" stroke-width="10"/><path d="M204 72 L216 40 L236 40" stroke="currentColor" stroke-width="6" fill="none"/><path d="M54 142 L62 162 L192 162" stroke="currentColor" stroke-width="6" fill="none"/><circle cx="82" cy="178" r="11" fill="currentColor"/><circle cx="174" cy="178" r="11" fill="currentColor"/></g></svg><h2>${esc(titulo)}</h2>${texto ? `<p>${esc(texto)}</p>` : ''}${acao}</div>`;
+export const vazio = (titulo, texto = '', acao = '', desenho = true) => `<div class="vazio">${desenho ? carrinho([], 'cart-vazio') : ''}<h2>${esc(titulo)}</h2>${texto ? `<p>${esc(texto)}</p>` : ''}${acao}</div>`;
 
 export const precoTxt = (r, p) => r ? brl(r.preco) + (p && p.granel ? '/kg' : '') : '—';

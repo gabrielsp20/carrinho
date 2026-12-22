@@ -154,7 +154,9 @@ export function buscarProdutos(q) {
 
 export const maisComprados = (n = 12) => [...S.produtos].sort((a, b) => vezesComprado(b.id) - vezesComprado(a.id) || a.nome.localeCompare(b.nome)).slice(0, n);
 
-export const produtoPorCodigo = codigo => S.produtos.find(p => p.codigo && String(p.codigo) === String(codigo));
+// UPC de 12 dígitos e EAN-13 com zero na frente são o mesmo código
+const semZeros = c => String(c || '').replace(/\D/g, '').replace(/^0+/, '');
+export const produtoPorCodigo = codigo => { const c = semZeros(codigo); return c ? S.produtos.find(p => p.codigo && semZeros(p.codigo) === c) : undefined; };
 
 export function abaixoDoAlvo(pid, preco) {
   const p = prod(pid);
