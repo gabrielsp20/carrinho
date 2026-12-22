@@ -140,6 +140,24 @@ function tirarAbertura() {
   s.classList.add('sai'); setTimeout(() => s.remove(), 450);
 }
 
+// Versão nova: procura ao abrir e ao voltar para o app, e recarrega sozinho quando não atrapalha
+function manterAtualizado() {
+  if (!('serviceWorker' in navigator) || !/^(https:|http:\/\/localhost)/.test(location.origin)) return;
+  const sw = navigator.serviceWorker, tinha = !!sw.controller;
+  let pendente = false, visto = Date.now();
+  const ocupado = () => sheetAberto() || document.querySelector('.leitor, .dlg-wrap, .voa') || rota().nome === 'produto-form' || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || '');
+  const recarregar = () => { if (pendente && !ocupado()) { pendente = false; location.reload(); } };
+  sw.addEventListener('controllerchange', () => { if (tinha) { pendente = true; recarregar(); } });
+  window.addEventListener('hashchange', () => setTimeout(recarregar, 50));
+  sw.register('./sw.js', { updateViaCache: 'none' }).then(reg => {
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) return;
+      recarregar();
+      if (Date.now() - visto > 60000) { visto = Date.now(); reg.update().catch(() => { }); }
+    });
+  }).catch(() => { });
+}
+
 async function iniciar() {
   const t0 = Date.now();
   if (location.hash === '#/lista') history.replaceState(null, '', '#/inicio');
@@ -147,7 +165,7 @@ async function iniciar() {
   const esperarAbertura = () => new Promise(r => setTimeout(r, Math.max(0, minimo - (Date.now() - t0))));
   pedirArmazenamentoPersistente();
 
-  if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => { });
+  manterAtualizado();
 
   if (!temNuvem()) {
     await abrirLocal();

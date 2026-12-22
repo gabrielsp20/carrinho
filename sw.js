@@ -1,11 +1,11 @@
 // Service worker: deixa o app abrir sem internet e recebe fotos do "Compartilhar" do Android.
-const VERSAO = 'carrinho-v10';
+const VERSAO = 'carrinho-v11';
 const BASE = ['./', './index.html', './css/app.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
   './js/app.js', './js/db.js', './js/logic.js', './js/ui.js', './js/util.js', './js/scan.js', './js/leitor.js', './js/arte.js', './fontes/figtree.woff2', './vendor/zxing-reader.js', './vendor/zxing_reader.wasm', './js/firebase-config.js',
   './js/capa.js', './js/views-inicio.js', './js/views-lista.js', './js/ia.js', './js/anim.js', './js/ilustracoes.js', './js/views-produto.js', './js/views-compra.js', './js/views-outros.js'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSAO).then(c => c.addAll(BASE)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSAO).then(c => c.addAll(BASE.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
