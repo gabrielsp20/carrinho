@@ -101,7 +101,10 @@ export async function comprimirImagem(blob, max = 480, q = 0.78) {
   const ctx = c.getContext('2d');
   ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, c.width, c.height);
   ctx.drawImage(bmp, 0, 0, c.width, c.height);
-  return c.toDataURL('image/jpeg', q);
+  if (bmp.close) bmp.close(); else URL.revokeObjectURL(bmp.src);
+  const url = c.toDataURL('image/jpeg', q);
+  c.width = c.height = 0; // devolve a memória na hora
+  return url;
 }
 
 export function baixarArquivo(nome, conteudo, tipo = 'text/plain') {

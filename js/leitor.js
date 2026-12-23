@@ -97,8 +97,8 @@ async function lerFoto(arquivo) {
 }
 
 // ---------- Câmera
-const VIDEO = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
-async function abrirCamera() {
+const VIDEO_LEITOR = { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } };
+export async function abrirCamera(VIDEO = VIDEO_LEITOR) {
   let st = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: 'environment' }, ...VIDEO }, audio: false });
   // Celular com várias lentes: o navegador às vezes abre a grande-angular, que não foca de perto.
   // A principal é a traseira de menor número ("camera2 0, facing back").

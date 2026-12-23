@@ -10,6 +10,8 @@ import { figura, corDe, bloco, blocoMais, selo } from './capa.js';
 import { acenderCampos } from './motion.js';
 import { apagarComDesfazer } from './desfazer.js';
 import { identificarProduto, aquecer } from './ia.js';
+import { tirarFoto } from './camera.js';
+import { guardarRascunho, esquecerRascunho } from './rascunho.js';
 
 import { go, trocar, voltarPara, pedirPreco, umaVez } from './nav.js';
 
@@ -202,7 +204,7 @@ export function viewProdutoForm(el, id, qs) {
   if (novo && qs.get('r')) {
     try {
       const r = JSON.parse(sessionStorage.getItem('rascunhoProduto') || '{}');
-      Object.assign(p, { codigo: r.codigo || '', nome: r.nome || p.nome, marca: r.marca || '', tam: r.tam || p.tam, un: r.un || p.un, grupo: r.grupo || '', categoriaId: r.categoriaId || null, granel: !!r.granel, alvo: r.alvo || null });
+      Object.assign(p, { codigo: r.codigo || '', nome: r.nome || p.nome, marca: r.marca || '', tam: r.tam || p.tam, un: r.un || p.un, grupo: r.grupo || '', categoriaId: r.categoriaId || null, granel: !!r.granel, alvo: r.alvo || null, precoTxt: r.precoTxt, mid: r.mid });
       p._imagemUrl = r.imagem || null;
       if (r.fotoShare) p.foto = r.fotoShare;
     } catch { }
@@ -218,11 +220,11 @@ export function viewProdutoForm(el, id, qs) {
   el.innerHTML = `
   ${topoSimples(novo ? 'Novo produto' : 'Editar produto', voltar)}
   <form class="conteudo form" id="f" autocomplete="off">
-    <div class="dois"><label class="btn ia" style="grid-column: 1 / -1">${ICON.camera} Identificar pela foto<input type="file" accept="image/*" capture="environment" hidden data-ia></label></div>
+    <div class="dois"><button type="button" class="btn ia" id="iacam" style="grid-column: 1 / -1">${ICON.camera} Identificar pela foto</button></div>
     <label class="link-btn" style="align-self:center;margin-top:-10px">ou usar uma foto da galeria<input type="file" accept="image/*" hidden data-ia></label>
     <div class="foto-area" id="fa">${p.foto ? `<img src="${esc(p.foto)}" alt="Foto do produto">` : '<span>Foto do produto</span>'}</div>
     <div class="dois">
-      <label class="btn verde">${ICON.camera} Tirar foto<input type="file" accept="image/*" capture="environment" hidden data-foto></label>
+      <button type="button" class="btn verde" id="fcam">${ICON.camera} Tirar foto</button>
       <label class="btn contorno">${ICON.imagem} Galeria<input type="file" accept="image/*" hidden data-foto></label>
       <button type="button" class="btn claro" id="fcod">${ICON.codigo} Pelo código</button>
       <button type="button" class="btn claro" id="fweb">${ICON.web} Na web</button>
@@ -255,11 +257,18 @@ export function viewProdutoForm(el, id, qs) {
   };
   const marcarCat = id => el.querySelectorAll('#cats .chip').forEach(x => x.classList.toggle('on', x.dataset.c === id));
   const marcarUn = un => el.querySelectorAll('[data-un]').forEach(x => x.classList.toggle('on', x.dataset.un === un));
+  if (p.precoTxt && f.preco) { f.preco.value = p.precoTxt; if (merc(p.mid)) { midPreco = p.mid; el.querySelectorAll('#pm .chip').forEach(x => x.classList.toggle('on', x.dataset.m === midPreco)); } }
   aquecer();
-  el.querySelectorAll('[data-ia]').forEach(i => i.onchange = async () => {
-    const file = i.files[0]; if (!file) return; i.value = '';
+  // O cadastro em andamento fica anotado no aparelho: se o Android fechar o app, ele volta daqui
+  const campos = () => ({ nome: f.nome.value, marca: f.marca.value, grupo: f.grupo.value, categoriaId: p.categoriaId, tam: parseNum(f.tam.value) || 1, un: el.querySelector('[data-un].on')?.dataset.un || p.un, item: qs.get('item') || '', granel: f.granel.checked, codigo: f.codigo.value, alvo: parseNum(f.alvo.value), precoTxt: f.preco?.value || '', mid: midPreco });
+  const anotar = () => { if (f.isConnected) guardarRascunho({ ...campos(), fotoShare: p.foto }); };
+  f.addEventListener('input', anotar); f.addEventListener('click', () => setTimeout(anotar, 0));
+  el.querySelector('#iacam').onclick = async () => { const b = await tirarFoto(); if (b && f.isConnected) identificar(b); };
+  el.querySelector('[data-ia]').onchange = e => { const b = e.target.files[0]; e.target.value = ''; if (b) identificar(b); };
+  async function identificar(file) {
     let grande;
-    try { grande = await comprimirImagem(file, 640, 0.75); p.foto = p._minha = await comprimirImagem(file); }
+    // Uma leitura só da foto original: a miniatura sai da versão já reduzida
+    try { grande = await comprimirImagem(file, 800, 0.8); p.foto = p._minha = await comprimirImagem(await (await fetch(grande)).blob()); anotar(); }
     catch { toast('Não consegui abrir essa foto'); return; }
     fa.innerHTML = `<img src="${esc(p.foto)}" alt=""><i class="luz" aria-hidden="true"></i><span class="status-ia">Identificando o produto…</span>`;
     const t0 = Date.now(), seg = () => Math.round((Date.now() - t0) / 1000);
@@ -293,13 +302,15 @@ export function viewProdutoForm(el, id, qs) {
       else toast('Produto identificado. Fiquei com a sua foto.');
       mostrarFoto();
     } catch (e) { clearInterval(relogio); if (!f.isConnected) return; mostrarFoto(); toast(e.message || 'Não consegui identificar'); }
-  });
-  el.querySelectorAll('[data-foto]').forEach(i => i.onchange = async () => {
-    const file = i.files[0]; if (!file) return;
+    anotar();
+  }
+  el.querySelector('#fcam').onclick = async () => { const b = await tirarFoto(); if (b && f.isConnected) usarFoto(b); };
+  el.querySelector('[data-foto]').onchange = e => { const b = e.target.files[0]; e.target.value = ''; if (b) usarFoto(b); };
+  async function usarFoto(file) {
     fa.innerHTML = '<span>Preparando foto…</span>';
     try { p.foto = await comprimirImagem(file); } catch { toast('Não consegui abrir essa imagem'); }
-    mostrarFoto();
-  });
+    mostrarFoto(); anotar();
+  }
   el.querySelector('#fcod').onclick = async () => {
     const cod = f.codigo.value.trim();
     if (!cod) { toast('Leia ou digite o código de barras primeiro'); return; }
@@ -312,8 +323,7 @@ export function viewProdutoForm(el, id, qs) {
   };
   el.querySelector('#fweb').onclick = () => {
     const q = [f.nome.value, f.marca.value, !f.granel.checked && f.tam.value ? f.tam.value + (el.querySelector('[data-un].on')?.dataset.un || '') : ''].filter(Boolean).join(' ');
-    const un = el.querySelector('[data-un].on')?.dataset.un || p.un;
-    localStorage.setItem('rascunhoWeb', JSON.stringify({ quando: Date.now(), id, ctx, campos: { nome: f.nome.value, marca: f.marca.value, grupo: f.grupo.value, categoriaId: p.categoriaId, tam: parseNum(f.tam.value) || 1, un, item: qs.get('item') || '', granel: f.granel.checked, codigo: f.codigo.value, alvo: parseNum(f.alvo.value) } }));
+    localStorage.setItem('rascunhoWeb', JSON.stringify({ quando: Date.now(), id, ctx, campos: campos() }));
     window.open('https://www.google.com/search?tbm=isch&q=' + encodeURIComponent(q || 'produto'), '_blank');
     toast('Na imagem: segure › Compartilhar › Carrinho. Ou salve e use Galeria.');
   };
@@ -349,6 +359,7 @@ export function viewProdutoForm(el, id, qs) {
     };
     delete obj._imagemUrl; delete obj._minha;
     const velho = novo ? null : prod(id), eraPadrao = velho && !velho.granel && !granel && (velho.tam || 1) == 1 && (velho.un || 'un') === 'un';
+    esquecerRascunho();
     const salvo = put('produtos', obj);
     // O tamanho real chegou depois do preço: os registros antigos, guardados como "1 un", passam a valer para ele
     if (eraPadrao && (salvo.tam !== 1 || salvo.un !== 'un')) {

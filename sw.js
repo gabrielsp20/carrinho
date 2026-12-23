@@ -1,8 +1,8 @@
 // Service worker: deixa o app abrir sem internet e recebe fotos do "Compartilhar" do Android.
-const VERSAO = 'carrinho-v17';
+const VERSAO = 'carrinho-v18';
 const BASE = ['./', './index.html', './css/app.css', './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png',
   './js/app.js', './js/db.js', './js/logic.js', './js/ui.js', './js/util.js', './js/scan.js', './js/leitor.js', './js/arte.js', './fontes/gabarito.woff2', './vendor/zxing-reader.js', './vendor/zxing_reader.wasm', './js/firebase-config.js',
-  './js/capa.js', './js/desfazer.js', './js/motion.js', './js/caixa.js', './js/views-lista.js', './js/ia.js', './js/anim.js', './js/nav.js', './js/ilustracoes.js', './js/views-produto.js', './js/views-compra.js', './js/views-outros.js'];
+  './js/capa.js', './js/desfazer.js', './js/motion.js', './js/caixa.js', './js/views-lista.js', './js/ia.js', './js/anim.js', './js/nav.js', './js/camera.js', './js/rascunho.js', './js/ilustracoes.js', './js/views-produto.js', './js/views-compra.js', './js/views-outros.js'];
 // Imagens 3D dos produtos
 const IMG = 'abacate abacaxi acucar agua alface alho amaciante amendoim arroz bacon baguete bala balde banana batata batatainglesa biscoito bolo brocolis cachorro cafe caixa camarao carne cebola cenoura cereal cerveja cesto cha chocolate coco cuscuz desodorante detergente esponja extrato farinha feijao frango gato granado iogurte lampada laranja lata leite limao limpador linguica lixo maca macarrao mamao manga manteiga mel melancia milho morango mucilon oleo osso ovo pao papel pasta pata peixe pepino pera pimenta pipoca pizza queijo refrigerante remedio sabonete sacola sal sanitaria shampoo suco tempero tomate uva vassoura vela vinho'.split(' ').map(n => `./img/${n}.webp`);
 

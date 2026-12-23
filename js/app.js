@@ -13,6 +13,7 @@ import { ilustracaoDe } from './ilustracoes.js';
 import { direcao, telaAnterior, animarTela, animarMudanca } from './anim.js';
 import { deslizarMenu } from './motion.js';
 import { go, trocar, voltarPara } from './nav.js';
+import { retomarRascunho } from './rascunho.js';
 
 const app = $('#app');
 const AO_VIVO = new Set(['lista', 'catalogo', 'precos', 'compras', 'mais', 'compra', 'produto', 'nova-compra']);
@@ -214,6 +215,9 @@ function manterAtualizado() {
 async function iniciar() {
   const t0 = Date.now();
   if (!location.hash || location.hash === '#/inicio') history.replaceState(null, '', '#/lista');
+  // O Android fechou o app no meio de um cadastro: reabre no mesmo ponto, com o que já estava preenchido
+  const parado = location.hash === '#/compartilhado' ? null : retomarRascunho();
+  if (parado) { history.replaceState(null, '', '#/catalogo'); history.pushState(null, '', parado); }
   const minimo = matchMedia('(prefers-reduced-motion: reduce)').matches ? 300 : 1750;
   const esperarAbertura = () => new Promise(r => setTimeout(r, Math.max(0, minimo - (Date.now() - t0))));
   pedirArmazenamentoPersistente();
